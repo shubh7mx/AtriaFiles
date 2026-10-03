@@ -14,12 +14,15 @@ EXCEPTION
 END $$;
 
 -- 1. Alter Users Table
-ALTER TABLE "users" 
+ALTER TABLE "users"
   ADD COLUMN IF NOT EXISTS "affiliation" "user_affiliation" NOT NULL DEFAULT 'student',
   ADD COLUMN IF NOT EXISTS "verification_level" "verification_level" NOT NULL DEFAULT 'college_email',
   ADD COLUMN IF NOT EXISTS "cohort_year" smallint,
   ADD COLUMN IF NOT EXISTS "branch_code" text,
-  ADD COLUMN IF NOT EXISTS "show_cohort_tag" boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS "show_cohort_tag" boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "is_demo" boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "avatar_locked_until" timestamp with time zone,
+  ADD COLUMN IF NOT EXISTS "handle_changed_at" timestamp with time zone;
 
 -- 2. Create Branches Table
 CREATE TABLE IF NOT EXISTS "branches" (
