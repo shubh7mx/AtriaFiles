@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -6,13 +6,11 @@ import {
   Flame,
   Users,
   Settings,
-  Bell,
   LogOut,
   ShieldCheck,
   X,
-  Compass,
 } from 'lucide-react';
-import { Avatar, Badge, Button } from '../ui';
+import { Avatar } from '../ui';
 import { useAuth } from '../../lib/auth';
 
 export interface MobileDrawerProps {
