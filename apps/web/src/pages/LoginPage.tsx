@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   Mail,
@@ -99,6 +99,32 @@ export function LoginPage() {
     }
   };
 
+  // Skip / proceed trigger for granted screen
+  const proceedToApp = useCallback(() => {
+    const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/home';
+    navigate(from, { replace: true });
+  }, [location, navigate]);
+
+  // Step === 'granted' time-box and keyboard/click skip
+  useEffect(() => {
+    if (step !== 'granted') return;
+
+    const isReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const timeoutDuration = isReducedMotion ? 500 : 1000;
+    const timer = setTimeout(proceedToApp, timeoutDuration);
+
+    const handleKeyDown = () => proceedToApp();
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [step, proceedToApp]);
+
   // Handle step 2: Verify OTP
   const handleOtpComplete = async (code: string) => {
     setOtp(code);
@@ -114,10 +140,6 @@ export function LoginPage() {
       // Check if user already accepted rules previously
       if (result.user.rulesAccepted) {
         setStep('granted');
-        setTimeout(() => {
-          const from = (location.state as { from?: { pathname?: string } })?.from?.pathname || '/home';
-          navigate(from, { replace: true });
-        }, 800);
       } else {
         // First-time onboarding: Handle reveal + Community oath
         setStep('onboard');
@@ -317,7 +339,12 @@ export function LoginPage() {
 
           {/* Step 3: ACCESS GRANTED Sequence */}
           {step === 'granted' && (
-            <div className="flex flex-col items-center justify-center py-8 gap-4 text-center">
+            <div
+              onClick={proceedToApp}
+              role="button"
+              tabIndex={0}
+              className="flex flex-col items-center justify-center py-8 gap-4 text-center cursor-pointer select-none"
+            >
               <div className="w-16 h-16 rounded-full bg-[#30D158]/10 border border-[#30D158]/40 flex items-center justify-center text-[#30D158] animate-bounce">
                 <Icon icon={ShieldCheck} size={32} />
               </div>
@@ -325,7 +352,7 @@ export function LoginPage() {
                 ACCESS GRANTED
               </div>
               <p className="type-caption text-[#8E8E9A] font-sans">
-                Keys verified. Entering network...
+                Keys verified. Entering network... (Click or press any key to enter)
               </p>
             </div>
           )}

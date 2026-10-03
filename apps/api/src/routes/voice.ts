@@ -18,6 +18,13 @@ const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || 'devkey';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || 'secretdevkey12345678901234567890';
 const LIVEKIT_URL = process.env.LIVEKIT_URL || 'ws://localhost:7880';
 
+function getMinAccountAgeDays(): number {
+  if (process.env.NODE_ENV !== 'production' && process.env.VOICE_MIN_ACCOUNT_AGE_DAYS !== undefined) {
+    return Number.parseInt(process.env.VOICE_MIN_ACCOUNT_AGE_DAYS, 10);
+  }
+  return 3;
+}
+
 // Active voice sessions tracking: userId -> { channelSlug, participantId, joinedAt }
 const activeVoiceSessions = new Map<string, { channelSlug: string; participantId: string; joinedAt: number }>();
 
@@ -51,9 +58,10 @@ voiceRouter.get('/health', async (c) => {
 
 /**
  * GET /api/voice/channels
- * Lists available voice channels with active participant counts.
+ * Lists available voice channels with active participant counts & user join eligibility.
  */
 voiceRouter.get('/channels', async (c) => {
+  const currentUser = c.get('user');
   const channels = await db.select().from(voiceChannels).where(eq(voiceChannels.isLocked, false));
 
   // Compute live counts per channel
@@ -62,17 +70,45 @@ voiceRouter.get('/channels', async (c) => {
     countsMap.set(session.channelSlug, (countsMap.get(session.channelSlug) || 0) + 1);
   }
 
+  const minAgeDays = getMinAccountAgeDays();
+  const now = Date.now();
+
+  let canJoinGlobal = true;
+  let globalReasonCode: string | null = null;
+  let globalUnlockAt: string | null = null;
+
+  if (process.env.VOICE_ENABLED === 'false') {
+    canJoinGlobal = false;
+    globalReasonCode = 'VOICE_DISABLED';
+  } else if (currentUser) {
+    const ageDays = (now - currentUser.createdAt.getTime()) / (1000 * 60 * 60 * 24);
+    if (ageDays < minAgeDays && currentUser.role === 'member') {
+      canJoinGlobal = false;
+      globalReasonCode = 'ACCOUNT_TOO_NEW';
+      const unlockDate = new Date(currentUser.createdAt.getTime() + minAgeDays * 24 * 60 * 60 * 1000);
+      globalUnlockAt = unlockDate.toISOString();
+    }
+  }
+
   return c.json({
     ok: true,
-    channels: channels.map((ch) => ({
-      id: ch.id,
-      slug: ch.slug,
-      name: ch.name,
-      description: ch.description,
-      isDefault: ch.isDefault,
-      maxParticipants: ch.maxParticipants,
-      activeParticipantCount: countsMap.get(ch.slug) || 0,
-    })),
+    channels: channels.map((ch) => {
+      const activeCount = countsMap.get(ch.slug) || 0;
+      const isFull = activeCount >= ch.maxParticipants;
+
+      return {
+        id: ch.id,
+        slug: ch.slug,
+        name: ch.name,
+        description: ch.description,
+        isDefault: ch.isDefault,
+        maxParticipants: ch.maxParticipants,
+        activeParticipantCount: activeCount,
+        canJoin: canJoinGlobal && !isFull,
+        reasonCode: !canJoinGlobal ? globalReasonCode : isFull ? 'CAPACITY' : null,
+        unlockAt: globalUnlockAt,
+      };
+    }),
   });
 });
 
@@ -86,16 +122,32 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
 
   // 1. Feature Flag Check
   if (process.env.VOICE_ENABLED === 'false') {
-    return c.json({ ok: false, error: 'Voice is unavailable right now.' }, 503);
-  }
-
-  // 2. Account Age >= 3 days check
-  const accountAgeDays = (Date.now() - currentUser.createdAt.getTime()) / (1000 * 60 * 60 * 24);
-  if (accountAgeDays < 3 && currentUser.role === 'member') {
     return c.json(
       {
         ok: false,
-        error: 'Accounts must be at least 3 days old to join voice channels.',
+        error: {
+          code: 'VOICE_DISABLED',
+          message: 'Voice is unavailable right now.',
+        },
+      },
+      503,
+    );
+  }
+
+  // 2. Account Age Check (Admins/Mods bypass account age)
+  const minAgeDays = getMinAccountAgeDays();
+  const accountAgeDays = (Date.now() - currentUser.createdAt.getTime()) / (1000 * 60 * 60 * 24);
+  if (accountAgeDays < minAgeDays && currentUser.role === 'member') {
+    const unlockDate = new Date(currentUser.createdAt.getTime() + minAgeDays * 24 * 60 * 60 * 1000);
+    const daysLeft = Math.ceil(minAgeDays - accountAgeDays);
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'ACCOUNT_TOO_NEW',
+          message: `Accounts must be at least ${minAgeDays} days old to join voice channels (unlocks in ${daysLeft} days).`,
+          unlockAt: unlockDate.toISOString(),
+        },
       },
       403,
     );
@@ -109,11 +161,29 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     .limit(1);
 
   if (!channel) {
-    return c.json({ ok: false, error: 'Voice channel not found' }, 404);
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'CHANNEL_NOT_FOUND',
+          message: 'Voice channel not found',
+        },
+      },
+      404,
+    );
   }
 
   if (channel.isLocked && !['mod', 'admin'].includes(currentUser.role)) {
-    return c.json({ ok: false, error: 'Voice channel is currently locked.' }, 403);
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'CHANNEL_LOCKED',
+          message: 'Voice channel is currently locked.',
+        },
+      },
+      403,
+    );
   }
 
   // 4. Voice Ban / Suspension Check
@@ -135,7 +205,10 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     return c.json(
       {
         ok: false,
-        error: `You are suspended from voice ${untilStr}: ${activeBan.reason}`,
+        error: {
+          code: 'BANNED',
+          message: `You are suspended from voice ${untilStr}: ${activeBan.reason}`,
+        },
       },
       403,
     );
@@ -148,7 +221,16 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
   }
 
   if (currentRoomCount >= channel.maxParticipants && !['mod', 'admin'].includes(currentUser.role)) {
-    return c.json({ ok: false, error: 'Voice channel capacity reached (25/25).' }, 429);
+    return c.json(
+      {
+        ok: false,
+        error: {
+          code: 'CAPACITY',
+          message: `Voice channel capacity reached (${channel.maxParticipants}/${channel.maxParticipants}).`,
+        },
+      },
+      429,
+    );
   }
 
   // 6. Single Session Invariant: Disconnect previous session if user was in another channel
@@ -165,11 +247,11 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     joinedAt: Date.now(),
   });
 
-  // 7. Generate LiveKit AccessToken (Audio only, Video/ScreenShare disabled)
+  // 7. Generate LiveKit AccessToken (Audio only)
   const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
     identity: opaqueParticipantId,
     name: currentUser.handle,
-    ttl: '10m', // 10-minute expiry token
+    ttl: '10m',
     metadata: JSON.stringify({
       avatarConfig: currentUser.avatarConfig,
       role: currentUser.role,

@@ -165,19 +165,25 @@ function generateMarkdownReport(): string {
 console.log('🚀 Running Complete Verification Pipeline (npm run verify:all)...');
 
 try {
-  console.log('\n[1/5] Running Purge Check...');
+  console.log('\n[1/7] Running Purge Check...');
   execSync('npm run purge:check', { stdio: 'inherit' });
 
-  console.log('\n[2/5] Running Banned Claims Scan...');
+  console.log('\n[2/7] Running Banned Claims Scan...');
   execSync('npm run check:banned', { stdio: 'inherit' });
 
-  console.log('\n[3/5] Running TypeScript Typecheck...');
+  console.log('\n[3/7] Running Routes & Link Target Scan...');
+  execSync('npm run routes:check', { stdio: 'inherit' });
+
+  console.log('\n[4/7] Running API Contract Scan...');
+  execSync('npm run contract:check', { stdio: 'inherit' });
+
+  console.log('\n[5/7] Running TypeScript Typecheck...');
   execSync('npm run typecheck', { stdio: 'inherit' });
 
-  console.log('\n[4/5] Running Vitest Unit & Integration Suites...');
+  console.log('\n[6/7] Running Vitest Unit & Integration Suites...');
   execSync('npm test', { stdio: 'inherit' });
 
-  console.log('\n[5/5] Running Playwright Layout Audit...');
+  console.log('\n[7/7] Running Playwright Layout Audit...');
   execSync('npm run qa:layout', { stdio: 'inherit' });
 
   const mdReport = generateMarkdownReport();

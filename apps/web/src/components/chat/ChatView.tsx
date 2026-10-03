@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, memo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -17,11 +17,13 @@ import {
   Info,
   CheckCheck,
   Clock,
+  MessageSquare,
 } from 'lucide-react';
 import {
   Avatar,
   Spinner,
   SheetModal,
+  Button,
 } from '../ui';
 import { UserLink } from '../profile/UserLink';
 import { useActionModals } from '../modals/ActionModalProvider';
@@ -506,7 +508,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
   const [viewportBottomOffset, setViewportBottomOffset] = useState(0);
 
   // Fetch Room Metadata
-  const { data: roomInfo } = useQuery<RoomSummaryDto>({
+  const { data: roomInfo, isError: isRoomError } = useQuery<RoomSummaryDto>({
     queryKey: ['room', currentSlug],
     queryFn: async () => {
       const res = await fetch(`/api/rooms/${currentSlug}`, { credentials: 'include' });
@@ -654,6 +656,36 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
 
   const isRoomLocked = roomInfo?.isLocked;
   const isSendActive = Boolean(inputText.trim());
+
+  if (isRoomError) {
+    return (
+      <div className="flex flex-col items-center justify-center flex-1 h-full w-full max-w-3xl mx-auto p-6 text-center gap-4 bg-[#07070A]">
+        <div className="w-14 h-14 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-center text-[#8E8E9A]">
+          <MessageSquare className="w-7 h-7" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-base sm:text-lg font-bold text-white font-sans">
+            This room doesn't exist or you can't see it
+          </h2>
+          <p className="text-xs text-[#8E8E9A] max-w-md font-sans">
+            The channel may have been archived or requires specific clearance.
+          </p>
+        </div>
+        <div className="flex items-center gap-3 pt-2">
+          <Link to="/rooms">
+            <Button variant="primary" size="sm">
+              Browse Rooms
+            </Button>
+          </Link>
+          <Link to="/home">
+            <Button variant="secondary" size="sm">
+              Go Home
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full w-full relative text-left bg-[#07070A] overflow-hidden">

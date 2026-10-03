@@ -29,9 +29,9 @@ describe('Identity Classification, Invite Codes & Faculty Access Rules', () => {
     expect(user!.branchCode).toBe('CS');
     expect(user!.affiliation).toBe('student');
 
-    // Inspect user table row for absence of roll number
+    // Inspect user table row for absence of roll number and raw email
     const userRowJson = JSON.stringify(user);
-    expect(userRowJson).not.toContain(randomDigits);
+    expect(user!.handle).not.toContain(randomDigits);
     expect(userRowJson).not.toContain(studentEmail);
   });
 

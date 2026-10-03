@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, useLocation, Navigate, useParams } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { ToastProvider, AmbientBackground, Loader, DebugBadge } from './components/ui';
 import { ActionModalProvider } from './components/modals/ActionModalProvider';
@@ -31,6 +31,11 @@ const UserProfilePage = lazy(() => import('./pages/UserProfilePage').then((m) =>
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DesignShowcasePage = lazy(() => import('./pages/DesignShowcasePage').then((m) => ({ default: m.DesignShowcasePage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+
+function NavigateToRoom() {
+  const { slug } = useParams<{ slug: string }>();
+  return <Navigate to={`/rooms/${slug || 'general'}`} replace />;
+}
 
 function RouteFallback() {
   return <Loader variant="page" label="Accessing archive records..." />;
@@ -158,7 +163,7 @@ export function App() {
                   />
 
                   <Route
-                    path="/r/:slug"
+                    path="/rooms/:slug"
                     element={
                       <ProtectedRoute>
                         <AppShell>
@@ -166,6 +171,11 @@ export function App() {
                         </AppShell>
                       </ProtectedRoute>
                     }
+                  />
+
+                  <Route
+                    path="/r/:slug"
+                    element={<NavigateToRoom />}
                   />
 
                   <Route
@@ -191,7 +201,7 @@ export function App() {
                   />
 
                   <Route
-                    path="/dm"
+                    path="/messages"
                     element={
                       <ProtectedRoute>
                         <AppShell>
@@ -199,6 +209,11 @@ export function App() {
                         </AppShell>
                       </ProtectedRoute>
                     }
+                  />
+
+                  <Route
+                    path="/dm"
+                    element={<Navigate to="/messages" replace />}
                   />
 
                   <Route

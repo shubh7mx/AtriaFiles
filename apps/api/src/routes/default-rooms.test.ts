@@ -15,10 +15,28 @@ import { hashEmail } from '../lib/crypto.js';
 import { generateSessionToken } from '../lib/rate-limiter.js';
 import { SESSION_COOKIE_NAME } from '../middlewares/auth.js';
 import { hub } from '../lib/hub.js';
+import { ensureDefaultRooms, verifyDefaultRoomsHealth } from '../lib/default-rooms.js';
 import { eq } from 'drizzle-orm';
 
 describe('Default Rooms & Real-Time Behavior Suite', () => {
   const app = createApp();
+
+  it('ensureDefaultRooms() creates all 4 rooms idempotently without duplicate rows', async () => {
+    const res1 = await ensureDefaultRooms();
+    expect(res1.ok).toBe(true);
+
+    const isHealthy = await verifyDefaultRoomsHealth();
+    expect(isHealthy).toBe(true);
+
+    const res2 = await ensureDefaultRooms();
+    expect(res2.ok).toBe(true);
+
+    // Health check returns defaultRooms: 'ok'
+    const healthRes = await app.request('/api/health');
+    expect(healthRes.status).toBe(200);
+    const healthData = (await healthRes.json()) as any;
+    expect(healthData.defaultRooms).toBe('ok');
+  });
 
   async function createTestUser(role: 'member' | 'mod' | 'admin' = 'member', daysOld = 2) {
     const randomSuffix = Math.random().toString(36).substring(2, 8);

@@ -30,6 +30,7 @@ import { feedbackRouter } from './routes/feedback.js';
 import { voiceRouter } from './routes/voice.js';
 import { stagesRouter } from './routes/stages.js';
 import { pairsRouter } from './routes/pairs.js';
+import { verifyDefaultRoomsHealth } from './lib/default-rooms.js';
 
 export function createApp() {
   const app = new Hono();
@@ -60,10 +61,12 @@ export function createApp() {
   app.use('/api/*', sessionMiddleware);
 
   // Health check
-  app.get('/api/health', (c) => {
+  app.get('/api/health', async (c) => {
+    const defaultRoomsOk = await verifyDefaultRoomsHealth();
     const payload: HealthResponse = {
       ok: true,
       time: new Date().toISOString(),
+      defaultRooms: defaultRoomsOk ? 'ok' : 'missing',
     };
     const validated = healthResponseSchema.parse(payload);
     return c.json(validated, 200);

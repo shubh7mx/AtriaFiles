@@ -7,6 +7,7 @@ import {
   Users,
   Plus,
   Radio,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   Button,
@@ -22,12 +23,28 @@ import {
 import { useVoice } from '../../lib/voiceContext';
 import { STAGE_CATEGORIES, type StageDto } from '@atrifiles/shared';
 
+interface VoiceChannelDto {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  isDefault: boolean;
+  maxParticipants: number;
+  activeParticipantCount: number;
+  canJoin: boolean;
+  reasonCode: string | null;
+  unlockAt: string | null;
+}
+
 export const StagesView: React.FC = () => {
   const toast = useToast();
   const queryClient = useQueryClient();
   const { isInCall, joinChannel } = useVoice();
 
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
+  const [isPreJoinConsentOpen, setIsPreJoinConsentOpen] = useState(false);
+  const [pendingJoinTarget, setPendingJoinTarget] = useState<{ slug: string; name: string } | null>(null);
+  const [voiceConsentChecked, setVoiceConsentChecked] = useState(false);
 
   // Form states
   const [title, setTitle] = useState('');
@@ -36,6 +53,15 @@ export const StagesView: React.FC = () => {
   const [startsAt, setStartsAt] = useState('');
   const [durationMinutes] = useState(60);
   const [rulesChecked, setRulesChecked] = useState(false);
+
+  // Fetch Voice Channels
+  const { data: voiceChannelsData } = useQuery<{ ok: boolean; channels: VoiceChannelDto[] }>({
+    queryKey: ['voice', 'channels'],
+    queryFn: async () => {
+      const res = await fetch('/api/voice/channels', { credentials: 'include' });
+      return res.json();
+    },
+  });
 
   // Fetch Stages
   const { data } = useQuery<{ ok: boolean; stages: StageDto[] }>({
@@ -91,9 +117,26 @@ export const StagesView: React.FC = () => {
     },
   });
 
+  const generalVoiceChannel = voiceChannelsData?.channels?.find((c) => c.slug === 'general');
   const stagesList = data?.stages || [];
   const liveStages = stagesList.filter((s) => s.status === 'live');
   const upcomingStages = stagesList.filter((s) => s.status === 'approved');
+
+  const handleStartJoinFlow = (slug: string, name: string) => {
+    setPendingJoinTarget({ slug, name });
+    setIsPreJoinConsentOpen(true);
+  };
+
+  const handleConfirmJoin = async () => {
+    if (!pendingJoinTarget) return;
+    setIsPreJoinConsentOpen(false);
+    const result = await joinChannel(pendingJoinTarget.slug, pendingJoinTarget.name);
+    if (!result.ok) {
+      toast.danger('Voice Error', result.error || 'Could not connect to voice channel.');
+    } else {
+      toast.success('Connected to Voice', `Joined ${pendingJoinTarget.name}`);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6 text-left font-sans">
@@ -110,7 +153,9 @@ export const StagesView: React.FC = () => {
                   24/7 CAMPUS VOICE
                 </span>
                 <Badge variant="accent" size="sm">
-                  LIVE
+                  {generalVoiceChannel?.activeParticipantCount
+                    ? `${generalVoiceChannel.activeParticipantCount} ONLINE`
+                    : 'LIVE'}
                 </Badge>
               </div>
               <h3 className="text-lg font-bold text-white font-sans mt-0.5">
@@ -126,11 +171,17 @@ export const StagesView: React.FC = () => {
             variant="primary"
             size="md"
             leftIcon={<Mic className="w-4 h-4" />}
-            onClick={() => joinChannel('general', 'General Lounge Voice')}
-            disabled={isInCall}
+            onClick={() => handleStartJoinFlow('general', 'General Lounge Voice')}
+            disabled={isInCall || (generalVoiceChannel && !generalVoiceChannel.canJoin)}
             className="shadow-[0_0_20px_rgba(229,32,47,0.35)] shrink-0"
           >
-            {isInCall ? 'Connected' : 'Join Voice'}
+            {isInCall
+              ? 'Connected'
+              : generalVoiceChannel && !generalVoiceChannel.canJoin
+                ? generalVoiceChannel.reasonCode === 'ACCOUNT_TOO_NEW'
+                  ? 'Unlocks in 3 days'
+                  : 'Voice unavailable'
+                : 'Join Voice'}
           </Button>
         </div>
       </GlowCard>
@@ -187,7 +238,7 @@ export const StagesView: React.FC = () => {
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => joinChannel(`stage_${stage.id}`, stage.title)}
+                    onClick={() => handleStartJoinFlow(`stage_${stage.id}`, stage.title)}
                   >
                     Join Stage
                   </Button>
@@ -257,6 +308,48 @@ export const StagesView: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Pre-Join Voice Safety Warning Modal */}
+      <SheetModal
+        isOpen={isPreJoinConsentOpen}
+        onClose={() => setIsPreJoinConsentOpen(false)}
+        title="Voice Channel Safety Charter"
+      >
+        <div className="space-y-4 text-left font-sans">
+          <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FFD60A]">
+              <ShieldAlert className="w-4 h-4" />
+              <span>Safety &amp; Privacy Rules</span>
+            </div>
+            <p className="text-xs text-[#ECECF1] leading-relaxed">
+              Your voice can identify you. Nothing is recorded. Anyone in the channel can hear you in real-time. Do not share personal details, phone numbers, or passwords.
+            </p>
+          </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.02] border border-white/10 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={voiceConsentChecked}
+              onChange={(e) => setVoiceConsentChecked(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span className="text-xs text-[#8E8E9A] leading-relaxed">
+              I understand that voice is real-time and unrecorded, and I agree to adhere to community guidelines.
+            </span>
+          </label>
+
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            disabled={!voiceConsentChecked}
+            onClick={handleConfirmJoin}
+            className="w-full shadow-[0_0_20px_rgba(229,32,47,0.35)]"
+          >
+            Enter Voice Channel
+          </Button>
+        </div>
+      </SheetModal>
 
       {/* Request Stage Modal */}
       <SheetModal

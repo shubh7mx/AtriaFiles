@@ -32,6 +32,7 @@ import {
 } from '../components/ui';
 import { useActionModals } from '../components/modals/ActionModalProvider';
 import { StagesView } from '../components/voice/StagesView';
+import { APP_ROUTES } from '@atrifiles/shared';
 import { type GroupedRoomsResponse, type RoomSummaryDto } from '@atrifiles/shared';
 
 function getRoomIconComponent(iconName?: string) {
@@ -133,7 +134,7 @@ export function RoomsPage() {
                         {rooms.map((room) => {
                           const IconComp = getRoomIconComponent(room.iconName);
                           return (
-                            <Link key={room.id} to={`/rooms/${room.name}`}>
+                            <Link key={room.id} to={APP_ROUTES.room(room.slug)}>
                               <GlowCard intensity="low" interactive className="p-4 h-full group">
                                 <Cluster justify="between" align="start">
                                   <Cluster gap={12} align="start" className="min-w-0 flex-1">
@@ -142,7 +143,7 @@ export function RoomsPage() {
                                     </div>
                                     <div className="flex flex-col gap-1 min-w-0">
                                       <Text variant="ui" weight="bold" className="text-white group-hover:text-[#FF5A66] transition-colors font-sans truncate">
-                                        #{room.name}
+                                        #{room.slug}
                                       </Text>
                                       <Text variant="caption" muted className="line-clamp-1 font-sans">
                                         {room.description || 'Open campus room'}

@@ -4,8 +4,17 @@ import { createApp } from './app.js';
 import { env } from './config.js';
 import { setupWebSocketServer } from './ws/server.js';
 import { verifyMailerTransport } from './lib/mailer.js';
+import { ensureDefaultRooms } from './lib/default-rooms.js';
 
 const app = createApp();
+
+// Verify default rooms exist on startup
+ensureDefaultRooms().catch((err) => {
+  console.error('[api] Failed to ensure default rooms:', err);
+  if (env.NODE_ENV === 'production') {
+    process.exit(1);
+  }
+});
 
 // Verify SMTP transport on startup
 verifyMailerTransport().catch((err) => {

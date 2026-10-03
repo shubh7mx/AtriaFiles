@@ -345,7 +345,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               </NavLink>
 
               <NavLink
-                to="/dm"
+                to="/messages"
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-3 h-10 rounded-xl text-xs font-semibold transition-all font-sans ${
                     isActive

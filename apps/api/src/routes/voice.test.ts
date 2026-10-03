@@ -53,7 +53,8 @@ describe('Voice Foundation & General Voice Channel Suite', () => {
 
     expect(res.status).toBe(403);
     const data = (await res.json()) as any;
-    expect(data.error).toContain('at least 3 days old');
+    const errorMsg = typeof data.error === 'string' ? data.error : data.error?.message || '';
+    expect(errorMsg).toContain('at least 3 days old');
   });
 
   it('generates 10-minute audio-only LiveKit token with opaque identity', async () => {
@@ -100,7 +101,8 @@ describe('Voice Foundation & General Voice Channel Suite', () => {
 
     expect(joinRes.status).toBe(403);
     const data = (await joinRes.json()) as any;
-    expect(data.error).toContain('suspended from voice');
+    const errorMsg = typeof data.error === 'string' ? data.error : data.error?.message || '';
+    expect(errorMsg).toContain('suspended from voice');
   });
 
   it('captures audit participant snapshot on voice report', async () => {
