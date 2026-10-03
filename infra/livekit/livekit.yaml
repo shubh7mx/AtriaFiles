@@ -14,7 +14,7 @@ turn:
   domain: "turn.atriafiles.social"
   tls_port: 5349
   udp_port: 3478
-  external_tls: false
+  external_tls: true
 
 room:
   auto_create: true
