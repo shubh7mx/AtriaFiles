@@ -18,7 +18,7 @@ export const DEFAULT_ROOM_DEFS: DefaultRoomDefinition[] = [
   {
     slug: 'general',
     name: 'General Lounge',
-    description: 'Real-time open discussion for the Atria student community.',
+    description: 'Casual chat about campus life, classes and everything else.',
     rulesBlurb: '1. No harassment or revealing real identities.\n2. Keep discourse civil and constructive.\n3. Content violating college safety is removed.',
     pinnedMessage: 'Welcome to General Lounge. Respect student anonymity and community boundaries.',
     type: 'chat',
@@ -28,7 +28,7 @@ export const DEFAULT_ROOM_DEFS: DefaultRoomDefinition[] = [
   {
     slug: 'brutal',
     name: 'Brutal Feedback',
-    description: 'Constructive, direct feedback on college infrastructure, labs, and student life.',
+    description: 'Honest feedback about courses, facilities and processes. Not about people.',
     rulesBlurb: '1. Focus on systems and facilities, not individual faculty or students.\n2. Protected faculty names are strictly blocked.\n3. Vote on existing posts before creating duplicates.',
     pinnedMessage: 'Brutal Feedback board is strictly upvote-only. Focus feedback on courses and infrastructure.',
     type: 'feedback',
@@ -38,7 +38,7 @@ export const DEFAULT_ROOM_DEFS: DefaultRoomDefinition[] = [
   {
     slug: 'confessions',
     name: 'Confessions',
-    description: 'Unfiltered anonymous campus thoughts, secrets, and stories.',
+    description: 'Anonymous confessions, reviewed by moderators before they appear.',
     rulesBlurb: '1. No names, phone numbers, or social handles.\n2. Submissions undergo random delayed publication.\n3. Self-harm mentions trigger counselor support.',
     pinnedMessage: 'All submissions are verified and published with a random delay to preserve anonymity.',
     type: 'cards_confession',
@@ -48,7 +48,7 @@ export const DEFAULT_ROOM_DEFS: DefaultRoomDefinition[] = [
   {
     slug: 'collab',
     name: 'Project Collab',
-    description: 'Find team members for hackathons, study groups, and student projects.',
+    description: 'Find teammates for hackathons, study groups and side projects.',
     rulesBlurb: '1. Clear project scope and required skills.\n2. Inactive projects expire after 30 days.\n3. Leaving opens spots for other students.',
     pinnedMessage: 'Connect with teammates, form squads, and collaborate on student projects.',
     type: 'cards_collab',

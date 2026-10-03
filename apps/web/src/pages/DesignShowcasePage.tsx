@@ -500,22 +500,22 @@ export function DesignShowcasePage() {
                   </Text>
                   <Cluster gap={12} align="center">
                     <Tooltip content="Beam Algorithm">
-                      <Avatar name="RedFox42" config={{ v: 2, variant: 'beam', palette: 'underground', seed: 'a1b2c3d4e5f6' }} size="xl" />
+                      <Avatar name="RedFox42" config={{ variant: 'beam', palette: 'underground', seed: 'a1b2c3d4e5f6' }} size="xl" />
                     </Tooltip>
                     <Tooltip content="Pixel Algorithm">
-                      <Avatar name="SilentOtter19" config={{ v: 2, variant: 'pixel', palette: 'crimson_core', seed: 'b2c3d4e5f6a1' }} size="lg" />
+                      <Avatar name="SilentOtter19" config={{ variant: 'pixel', palette: 'ember', seed: 'b2c3d4e5f6a1' }} size="lg" />
                     </Tooltip>
                     <Tooltip content="Marble Algorithm">
-                      <Avatar name="CosmicFalcon88" config={{ v: 2, variant: 'marble', palette: 'mono_slate', seed: 'c3d4e5f6a1b2' }} size="md" />
+                      <Avatar name="CosmicFalcon88" config={{ variant: 'marble', palette: 'neon', seed: 'c3d4e5f6a1b2' }} size="md" />
                     </Tooltip>
                     <Tooltip content="Ring Algorithm">
-                      <Avatar name="RapidTiger05" config={{ v: 2, variant: 'ring', palette: 'ember', seed: 'd4e5f6a1b2c3' }} size="sm" />
+                      <Avatar name="RapidTiger05" config={{ variant: 'ring', palette: 'ember', seed: 'd4e5f6a1b2c3' }} size="sm" />
                     </Tooltip>
                     <Tooltip content="Sunset Algorithm">
-                      <Avatar name="ShadowViper01" config={{ v: 2, variant: 'sunset', palette: 'steel_matrix', seed: 'e5f6a1b2c3d4' }} size="sm" />
+                      <Avatar name="ShadowViper01" config={{ variant: 'sunset', palette: 'underground', seed: 'e5f6a1b2c3d4' }} size="sm" />
                     </Tooltip>
                     <Tooltip content="Bauhaus Algorithm">
-                      <Avatar name="CipherWolf99" config={{ v: 2, variant: 'bauhaus', palette: 'midnight_dossier', seed: 'f6a1b2c3d4e5' }} size="sm" />
+                      <Avatar name="CipherWolf99" config={{ variant: 'bauhaus', palette: 'darkness', seed: 'f6a1b2c3d4e5' }} size="sm" />
                     </Tooltip>
                   </Cluster>
                   <Text variant="caption" muted>

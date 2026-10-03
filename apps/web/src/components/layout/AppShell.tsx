@@ -359,7 +359,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               </NavLink>
             </nav>
 
-            {/* One "+ New" Button (Icon + Label on one line) */}
+            {/* "New" Create Button */}
             <Button
               variant="primary"
               size="md"
@@ -367,7 +367,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={openChoiceSheet}
               className="w-full shadow-[0_0_16px_rgba(229,32,47,0.35)] hover:shadow-[0_0_24px_rgba(229,32,47,0.5)]"
             >
-              + New
+              New
             </Button>
           </div>
 

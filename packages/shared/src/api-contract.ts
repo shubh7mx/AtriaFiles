@@ -108,6 +108,10 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   { method: 'POST', path: '/api/stages/:id/questions', description: 'Submit Q&A question during stage', authRequired: true },
   { method: 'GET', path: '/api/stages/:id/questions', description: 'List Q&A questions for stage', authRequired: true },
 
+  // Media & GIFs
+  { method: 'GET', path: '/api/media/gifs/trending', description: 'Get family-safe trending GIFs', authRequired: true },
+  { method: 'GET', path: '/api/media/gifs/search', description: 'Search family-safe GIFs', authRequired: true },
+
   // Daily Prompt
   { method: 'GET', path: '/api/daily-prompt/today', description: 'Get active daily prompt question', authRequired: true },
 
