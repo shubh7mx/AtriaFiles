@@ -1,13 +1,16 @@
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { db, pool } from './connection.js';
 import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 
 /**
  * Runs Drizzle ORM migrations against the configured PostgreSQL database.
  */
 export async function runMigrations() {
   console.log('[db:migrate] Starting PostgreSQL schema migration...');
-  const migrationsFolder = resolve(process.cwd(), './drizzle');
+  const migrationsFolder = existsSync(resolve(process.cwd(), './apps/api/drizzle'))
+    ? resolve(process.cwd(), './apps/api/drizzle')
+    : resolve(process.cwd(), './drizzle');
 
   try {
     await migrate(db, { migrationsFolder });
