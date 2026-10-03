@@ -49,6 +49,8 @@ http://beta.atriafiles.social {
 https://atriafiles.social {
     import security_and_hardening
 
+    root * /srv/web
+
     # 1. Block sensitive paths, dotfiles (except .well-known), source maps, and scanner probes with 404
     @blocked {
         path /.*
@@ -115,13 +117,11 @@ https://atriafiles.social {
 
     # 5. Static Assets (Real 404 for missing hashed assets, long immutable cache)
     handle /assets/* {
-        root * /srv/web
         header Cache-Control "public, max-age=31536000, immutable"
         file_server
     }
 
     handle /icons/* {
-        root * /srv/web
         header Cache-Control "public, max-age=31536000, immutable"
         file_server
     }
@@ -137,8 +137,6 @@ https://atriafiles.social {
 
     # 6. Catch-All SPA Fallback Router (Only for clean extension-less client routes)
     handle {
-        root * /srv/web
-
         @html_files {
             path /
             path /index.html
@@ -170,6 +168,8 @@ https://atriafiles.social {
 # 6. Beta Staging Domain (https://beta.atriafiles.social)
 https://beta.atriafiles.social {
     import security_and_hardening
+
+    root * /srv/web
 
     # Enforce noindex unconditionally on beta
     header {
@@ -242,13 +242,11 @@ https://beta.atriafiles.social {
 
     # 5. Static Assets (Real 404 for missing hashed assets, long immutable cache)
     handle /assets/* {
-        root * /srv/web
         header Cache-Control "public, max-age=31536000, immutable"
         file_server
     }
 
     handle /icons/* {
-        root * /srv/web
         header Cache-Control "public, max-age=31536000, immutable"
         file_server
     }
@@ -264,8 +262,6 @@ https://beta.atriafiles.social {
 
     # 6. Catch-All SPA Fallback Router (Only for clean extension-less client routes)
     handle {
-        root * /srv/web
-
         @html_files {
             path /
             path /index.html
