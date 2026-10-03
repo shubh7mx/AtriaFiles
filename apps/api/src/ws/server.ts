@@ -8,17 +8,15 @@ import {
   messages,
   reactions,
   rooms,
-  roomMembers,
 } from '../db/schema/index.js';
 import { hashSecret } from '../lib/crypto.js';
-import { hub, moderateText } from '../lib/hub.js';
+import { hub, moderateText, type HubSubscriber } from '../lib/hub.js';
 import {
   wsClientEventSchema,
   type WsServerEvent,
-  type WsClientEvent,
   type ChatMessageDto,
 } from '@atrifiles/shared';
-import { eq, and, sql, desc } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 
 const SESSION_COOKIE_NAME = 'af_session';
 const PING_INTERVAL_MS = 30000;
@@ -26,6 +24,7 @@ const CLIENT_TIMEOUT_MS = 60000;
 
 interface AuthenticatedSocket extends WebSocket {
   isAlive: boolean;
+  socketId: string;
   userId: string;
   userHandle: string;
   userRole: string;
@@ -102,6 +101,7 @@ export function setupWebSocketServer(server: any) {
         const authWs = ws as AuthenticatedSocket;
         authWs.isAlive = true;
         authWs.lastPong = Date.now();
+        authWs.socketId = Math.random().toString(36).substring(2, 12);
         authWs.userId = session.userId;
         authWs.userHandle = session.handle;
         authWs.userRole = session.role;
@@ -128,6 +128,13 @@ export function setupWebSocketServer(server: any) {
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(event));
       }
+    };
+
+    const subscriber: HubSubscriber = {
+      id: ws.socketId,
+      userId: user.id,
+      userHandle: user.handle,
+      send: sendEvent,
     };
 
     ws.on('pong', () => {
@@ -163,7 +170,7 @@ export function setupWebSocketServer(server: any) {
         // 2. JOIN ROOM
         if (event.type === 'join') {
           ws.activeRooms.add(event.room);
-          hub.join(event.room, sendEvent, user.id);
+          hub.join(event.room, subscriber);
 
           sendEvent({
             type: 'presence',
@@ -176,7 +183,7 @@ export function setupWebSocketServer(server: any) {
         // 3. LEAVE ROOM
         if (event.type === 'leave') {
           ws.activeRooms.delete(event.room);
-          hub.leave(event.room, sendEvent, user.id);
+          hub.leave(event.room, subscriber.id);
           return;
         }
 
@@ -253,8 +260,9 @@ export function setupWebSocketServer(server: any) {
             }
           }
 
-          // Broadcast reaction update across room (or active subscribed room)
-          const roomToBroadcast = event.room || (Array.from(ws.activeRooms)[0] || 'general');
+          // Broadcast reaction update across active subscribed rooms
+          const activeRoomList = Array.from(ws.activeRooms);
+          const roomToBroadcast = activeRoomList.length > 0 ? activeRoomList[0]! : 'general';
 
           hub.broadcast(roomToBroadcast, {
             type: 'reaction',
@@ -395,10 +403,7 @@ export function setupWebSocketServer(server: any) {
 
     // Cleanup on socket close
     ws.on('close', () => {
-      ws.activeRooms.forEach((room) => {
-        hub.leave(room, sendEvent, user.id);
-      });
-      ws.activeRooms.clear();
+      hub.leaveAll(subscriber.id);
     });
   });
 
