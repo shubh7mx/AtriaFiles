@@ -43,6 +43,34 @@
       "when": 1790960984176,
       "tag": "0005_identity_classification",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1790961984176,
+      "tag": "0006_room_config_and_structure",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790962984176,
+      "tag": "0007_voice_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790963984176,
+      "tag": "0008_stages_and_live_audio",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1790964984176,
+      "tag": "0009_pair_up_architecture",
+      "breakpoints": true
     }
   ]
 }
