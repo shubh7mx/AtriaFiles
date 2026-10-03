@@ -73,9 +73,20 @@ https://atriafiles.social {
         respond "" 404
     }
 
-    # WebSocket Proxy Handler
+    # WebSocket Chat Proxy Handler
     handle /ws {
         reverse_proxy api:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # LiveKit Voice Signaling Proxy Handler
+    handle /livekit/* {
+        uri strip_prefix /livekit
+        reverse_proxy livekit:7880 {
             header_up Host {host}
             header_up X-Real-IP {remote_host}
             header_up X-Forwarded-For {remote_host}
@@ -164,9 +175,20 @@ https://beta.atriafiles.social {
         respond "" 404
     }
 
-    # WebSocket Proxy Handler
+    # WebSocket Chat Proxy Handler
     handle /ws {
         reverse_proxy api:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # LiveKit Voice Signaling Proxy Handler
+    handle /livekit/* {
+        uri strip_prefix /livekit
+        reverse_proxy livekit:7880 {
             header_up Host {host}
             header_up X-Real-IP {remote_host}
             header_up X-Forwarded-For {remote_host}

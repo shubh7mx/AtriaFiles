@@ -216,9 +216,43 @@ notificationsRouter.post('/test-push', async (c) => {
 export const dailyPromptRouter = new Hono<AppEnv>();
 
 /**
- * GET /api/daily-prompt/current
+ * GET /api/daily-prompt/today & GET /api/daily-prompt/current
  * Returns currently active daily question scheduled for today.
  */
+dailyPromptRouter.get('/today', async (c) => {
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  const [promptRow] = await db
+    .select()
+    .from(settings)
+    .where(eq(settings.key, `daily_prompt:${todayStr}`))
+    .limit(1);
+
+  let currentPrompt: DailyPromptDto | null = null;
+
+  if (promptRow && promptRow.value) {
+    const val = promptRow.value as any;
+    currentPrompt = {
+      id: promptRow.key,
+      question: val.question,
+      scheduledDate: todayStr,
+      targetRoomSlug: val.targetRoomSlug || 'general',
+      createdAt: promptRow.updatedAt.toISOString(),
+    };
+  } else {
+    // Default campus daily icebreaker
+    currentPrompt = {
+      id: 'default',
+      question: 'What is one thing about campus you wish more people knew?',
+      scheduledDate: todayStr,
+      targetRoomSlug: 'general',
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  return c.json({ ok: true, prompt: currentPrompt });
+});
+
 dailyPromptRouter.get('/current', async (c) => {
   const todayStr = new Date().toISOString().slice(0, 10);
 

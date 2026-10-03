@@ -16,13 +16,13 @@ export const voiceRouter = new Hono<AppEnv>();
 
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || 'devkey';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || 'secretdevkey12345678901234567890';
-const LIVEKIT_URL = process.env.LIVEKIT_URL || 'ws://localhost:7880';
+const LIVEKIT_URL = process.env.LIVEKIT_URL || 'wss://beta.atriafiles.social/livekit';
 
 function getMinAccountAgeDays(): number {
-  if (process.env.NODE_ENV !== 'production' && process.env.VOICE_MIN_ACCOUNT_AGE_DAYS !== undefined) {
+  if (process.env.VOICE_MIN_ACCOUNT_AGE_DAYS !== undefined) {
     return Number.parseInt(process.env.VOICE_MIN_ACCOUNT_AGE_DAYS, 10);
   }
-  return 3;
+  return 0; // Day 0 voice access enabled
 }
 
 // Active voice sessions tracking: userId -> { channelSlug, participantId, joinedAt }
