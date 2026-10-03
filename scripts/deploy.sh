@@ -62,9 +62,9 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" run --rm api node apps/
 echo "🔄 [Deploy] Updating API & LiveKit containers..."
 docker compose --env-file "$ENV_FILE" --profile voice -f "$COMPOSE_FILE" up -d --no-deps api livekit
 
-# 8. Reload Caddy configuration hitlessly without dropping active connections
-echo "🌐 [Deploy] Reloading Caddy in-memory..."
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null || true
+# 8. Restart Caddy container to guarantee newly mounted static files & rules are active
+echo "🌐 [Deploy] Restarting Caddy container..."
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart caddy
 
 # 9. Health & Deep-Link verification
 echo "🏥 [Deploy] Verifying healthcheck..."
@@ -82,6 +82,7 @@ done
 echo "🔗 [Deploy] Verifying SPA deep-link routing..."
 DEEPLINK_OK=false
 if [ "$HEALTHY" = true ]; then
+    sleep 2
     HOME_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/home || true)
     ROOM_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/rooms/general || true)
     ASSET_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/assets/non_existent.js || true)
@@ -102,6 +103,7 @@ else
     if docker image inspect "$PREV_TAG" >/dev/null 2>&1; then
         docker tag "$PREV_TAG" "$LATEST_TAG"
         docker compose --env-file "$ENV_FILE" --profile voice -f "$COMPOSE_FILE" up -d --no-deps api
+        docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart caddy
         echo "⚠️ Rolled back successfully."
     fi
     exit 1
