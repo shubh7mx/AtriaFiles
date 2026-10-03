@@ -65,7 +65,7 @@ export function RoomsPage() {
     },
   });
 
-  const categories = groupedRooms?.groups ? Object.keys(groupedRooms.groups) : [];
+  const categories = groupedRooms ? Object.keys(groupedRooms) : [];
 
   return (
     <PageTransition>
@@ -106,7 +106,7 @@ export function RoomsPage() {
           ) : (
             <Stack gap={32}>
               {categories.map((category) => {
-                const rooms: RoomSummaryDto[] = (groupedRooms?.groups as any)?.[category] || [];
+                const rooms: RoomSummaryDto[] = (groupedRooms as any)?.[category] || [];
                 if (rooms.length === 0) return null;
 
                 return (
@@ -116,7 +116,7 @@ export function RoomsPage() {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {rooms.map((room) => {
-                          const IconComp = getRoomIconComponent(room.icon);
+                          const IconComp = getRoomIconComponent(room.iconName);
                           return (
                             <Link key={room.id} to={`/rooms/${room.name}`}>
                               <GlowCard intensity="low" interactive className="p-4 h-full group">

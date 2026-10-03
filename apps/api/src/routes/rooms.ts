@@ -393,7 +393,7 @@ roomsRouter.get('/:slug/messages', async (c) => {
       status: messages.status,
       createdAt: messages.createdAt,
       authorHandle: users.handle,
-      authorAvatarSeed: users.avatarSeed,
+      authorAvatarSeed: sql<number>`0`,
     })
     .from(messages)
     .innerJoin(users, eq(messages.authorId, users.id))
@@ -488,7 +488,7 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
           {
             ...existing,
             authorHandle: currentUser.handle,
-            authorAvatarSeed: currentUser.avatarSeed,
+            authorAvatarSeed: 0,
           },
         ],
         currentUser.id,
@@ -511,7 +511,7 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
       roomId: room.id,
       authorId: currentUser.id,
       body: parsed.data.body,
-      replyToId: replyToId ?? undefined,
+      replyToId: replyToId ?? null,
       clientMsgId: clientMsgId,
       status: 'visible',
     })
@@ -522,7 +522,7 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
       {
         ...created!,
         authorHandle: currentUser.handle,
-        authorAvatarSeed: currentUser.avatarSeed,
+        authorAvatarSeed: 0,
       },
     ],
     currentUser.id,

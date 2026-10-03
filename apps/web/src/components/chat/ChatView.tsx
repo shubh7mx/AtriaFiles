@@ -645,7 +645,8 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
   const isSendActive = Boolean(inputText.trim());
 
   return (
-    <div className="flex flex-col h-full w-full max-w-3xl mx-auto relative text-left bg-[#07070A] overflow-hidden">
+    <div className="flex h-full w-full relative text-left bg-[#07070A] overflow-hidden">
+      <div className="flex flex-col flex-1 h-full w-full max-w-3xl mx-auto relative text-left bg-[#07070A] overflow-hidden min-w-0">
       {/* -------------------------------------------------------------------
           1. Sticky Chat Header (Display Name + Description + Online Count + Info)
          ------------------------------------------------------------------- */}
@@ -957,6 +958,32 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
           </div>
         </div>
       </SheetModal>
+      </div>
+
+      {/* Optional Desktop Chat Right Info Panel (>= 1400px / 2xl only, hides when empty) */}
+      {Boolean(roomInfo?.description) && (
+        <aside className="hidden 2xl:flex flex-col w-72 shrink-0 border-l border-white/10 p-4 bg-[#07070A] z-10 select-none overflow-y-auto min-h-0 text-left space-y-4">
+          <div>
+            <div className="text-xs font-sans uppercase tracking-[0.06em] text-[#8E8E9A] font-semibold mb-1">
+              About Channel
+            </div>
+            <p className="text-xs text-[#ECECF1] leading-relaxed font-sans">
+              {roomInfo?.description || ''}
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+            <div className="text-xs font-sans font-semibold text-[#FF5A66] uppercase tracking-[0.06em]">
+              Room Rules
+            </div>
+            <ul className="text-xs text-[#8E8E9A] space-y-1 list-disc pl-4 font-sans">
+              <li>Strict student privacy.</li>
+              <li>Zero harassment or doxxing.</li>
+              <li>Respectful campus discourse.</li>
+            </ul>
+          </div>
+        </aside>
+      )}
     </div>
   );
 };

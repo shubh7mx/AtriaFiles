@@ -5,6 +5,7 @@ import {
   text,
   integer,
   smallint,
+  bigint,
   bigserial,
   timestamp,
   boolean,
@@ -285,6 +286,7 @@ export const contentAppeals = pgTable(
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
   },
   (table) => [
     index('content_appeals_user_id_idx').on(table.userId),
@@ -386,7 +388,7 @@ export const roomMembers = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    isMuted: boolean('is_muted').notNull().default(false),
+    role: varchar('role', { length: 32 }).notNull().default('member'),
     joinedAt: timestamp('joined_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -412,7 +414,7 @@ export const messages = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     body: text('body').notNull(),
     clientMsgId: varchar('client_msg_id', { length: 64 }),
-    replyToId: bigserial('reply_to_id', { mode: 'bigint' }),
+    replyToId: bigint('reply_to_id', { mode: 'bigint' }),
     status: messageStatusEnum('status').notNull().default('visible'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -590,23 +592,17 @@ export const reports = pgTable(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     reporterId: uuid('reporter_id')
-      .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    targetType: varchar('target_type', { length: 32 }).notNull(), // 'message', 'confession', 'comment', 'collab', 'dm_message', 'profile', 'room', 'avatar'
+    targetType: varchar('target_type', { length: 32 }).notNull(),
     targetId: varchar('target_id', { length: 64 }).notNull(),
     reason: reportReasonEnum('reason').notNull(),
-    details: text('details'),
+    note: text('note'),
     contextSnapshot: jsonb('context_snapshot').notNull().default({}),
-    reporterWeight: integer('reporter_weight').notNull().default(100), // Scaled 50 to 150 (0.5 to 1.5)
+    reporterWeight: integer('reporter_weight').notNull().default(100),
     status: reportStatusEnum('status').notNull().default('open'),
-    decidedBy: uuid('decided_by').references(() => users.id, {
-      onDelete: 'set null',
-    }),
-    actionTaken: varchar('action_taken', { length: 64 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
-    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
   },
   (table) => [
     index('reports_status_created_idx').on(table.status, table.createdAt),
@@ -660,7 +656,6 @@ export const roomRequests = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
-    decidedAt: timestamp('decided_at', { withTimezone: true }),
   },
   (table) => [
     index('room_requests_status_created_idx').on(table.status, table.createdAt),
@@ -688,7 +683,6 @@ export const dmRequests = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
-    respondedAt: timestamp('responded_at', { withTimezone: true }),
   },
   (table) => [
     index('dm_requests_from_to_idx').on(table.fromUserId, table.toUserId),

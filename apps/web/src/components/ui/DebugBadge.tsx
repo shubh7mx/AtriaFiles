@@ -51,7 +51,7 @@ export const DebugBadge: React.FC = () => {
   };
 
   return (
-    <div className="fixed top-3 right-3 z-50 font-mono text-xs select-none">
+    <div className="fixed top-3 right-3 z-50 font-mono text-xs select-none" data-meta="true">
       {!isExpanded ? (
         <button
           type="button"

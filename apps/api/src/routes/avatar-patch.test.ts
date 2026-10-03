@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createApp } from '../app.js';
 import { db } from '../db/connection.js';
-import { users, reports } from '../db/schema/tables.js';
-import { hashEmail } from '../lib/crypto.js';
+import { users, sessions, reports } from '../db/schema/tables.js';
+import { hashEmail, hashSecret } from '../lib/crypto.js';
 import { renderAvatarSvg } from '@atrifiles/shared';
 import { renderCache } from './share.js';
 import { eq } from 'drizzle-orm';
@@ -24,10 +24,29 @@ describe('Avatar Integrations Patch (Prompts B & C)', () => {
 
     expect(testUser).toBeDefined();
 
+    const [adminUser] = await db
+      .insert(users)
+      .values({
+        emailHash: hashEmail(`admin-${randomSuffix}@atria.edu`),
+        handle: `Admin_${randomSuffix}`,
+        role: 'admin',
+      })
+      .returning();
+
+    const token = `token-${randomSuffix}`;
+    await db.insert(sessions).values({
+      userId: adminUser!.id,
+      tokenHash: hashSecret(token),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+
     // Call mod action user
     const res = await app.request('/api/mod/action/user', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `af_session=${token}`,
+      },
       body: JSON.stringify({
         userId: testUser!.id,
         action: 'reset_avatar',
@@ -68,9 +87,28 @@ describe('Avatar Integrations Patch (Prompts B & C)', () => {
 
     expect(reportedUser).toBeDefined();
 
+    const [reporterUser] = await db
+      .insert(users)
+      .values({
+        emailHash: hashEmail(`reporter-${randomSuffix}@atria.edu`),
+        handle: `Reporter_${randomSuffix}`,
+        role: 'member',
+      })
+      .returning();
+
+    const reporterToken = `rep-token-${randomSuffix}`;
+    await db.insert(sessions).values({
+      userId: reporterUser!.id,
+      tokenHash: hashSecret(reporterToken),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+
     const res = await app.request('/api/reports/unified', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `af_session=${reporterToken}`,
+      },
       body: JSON.stringify({
         targetType: 'avatar',
         targetId: reportedUser!.id,

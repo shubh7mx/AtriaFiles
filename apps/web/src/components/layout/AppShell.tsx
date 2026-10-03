@@ -9,12 +9,9 @@ import {
   Plus,
   Compass,
   Search,
-  Shield,
-  Sparkles,
-  Award,
   Lock,
 } from 'lucide-react';
-import { Avatar, SheetModal, Button, Icon } from '../ui';
+import { Avatar, SheetModal, Button, Icon, UserTags } from '../ui';
 import { QuickSwitcherModal } from '../navigation/QuickSwitcherModal';
 import { useAuth } from '../../lib/auth';
 import { type GroupedRoomsResponse } from '@atrifiles/shared';
@@ -24,7 +21,6 @@ export interface AppShellProps {
   activeRoomSlug?: string;
   onOpenNewConfession?: () => void;
   onOpenNewCollab?: () => void;
-  onOpenNewMessage?: () => void;
   onOpenProposeRoom?: () => void;
 }
 
@@ -88,34 +84,8 @@ export const AppShell: React.FC<AppShellProps> = ({
     staleTime: 60_000,
   });
 
-  // Fetch Daily Prompt for Desktop Right Column
-  const { data: dailyPromptData } = useQuery<{
-    prompt?: { id: string; promptText: string; responseCount: number; expiresAt: string };
-  }>({
-    queryKey: ['daily-prompt', 'today'],
-    queryFn: async () => {
-      const res = await fetch('/api/daily-prompt/today', { credentials: 'include' });
-      return res.json();
-    },
-    staleTime: 120_000,
-  });
-
-  // Fetch Pinned Announcement for Desktop Right Column
-  const { data: announcementData } = useQuery<{
-    announcement?: { id: string; title: string; body: string; createdAt: string };
-  }>({
-    queryKey: ['announcements', 'pinned'],
-    queryFn: async () => {
-      const res = await fetch('/api/announcements/pinned', { credentials: 'include' });
-      if (!res.ok) return { announcement: undefined };
-      return res.json();
-    },
-    staleTime: 180_000,
-  });
-
   const currentUser = user || {
-    handle: 'Agent_048',
-    avatarSeed: 48,
+    handle: 'Operative',
     role: 'member',
   };
 
@@ -133,7 +103,7 @@ export const AppShell: React.FC<AppShellProps> = ({
          ------------------------------------------------------------------- */}
       {pwaPrompt && !isPwaBannerDismissed && (
         <div className="bg-[#E5202F]/10 border-b border-[#E5202F]/30 px-4 py-2 flex items-center justify-between text-xs z-30 shrink-0">
-          <div className="flex items-center gap-2 text-white">
+          <div className="flex items-center gap-2 text-white font-sans">
             <span className="w-2 h-2 rounded-full bg-[#E5202F] animate-pulse" />
             <span>Install AtriaFiles PWA for instant alerts &amp; offline access.</span>
           </div>
@@ -153,7 +123,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       )}
 
       {/* -------------------------------------------------------------------
-          Row 2: App Core Layout (Sidebar + Content + Desktop Info)
+          Row 2: App Core Layout (Sidebar + Centered Max-960 Content)
          ------------------------------------------------------------------- */}
       <div className="w-full h-full flex overflow-hidden min-h-0">
         {/* 2a. Tablet Icon Rail (768px to 1279px) - 72px wide */}
@@ -239,8 +209,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
               <NavLink
                 to="/dm"
-                title="Direct Messages"
-                aria-label="Direct Messages"
+                title="Messages"
+                aria-label="Messages"
                 className={({ isActive }) =>
                   `w-full h-10 rounded-xl transition-all flex items-center justify-center ${
                     isActive
@@ -265,7 +235,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           <div className="pt-2">
-            <Link to="/me" title={`@${currentUser.handle}`} aria-label="Profile">
+            <Link to="/me" title={currentUser.handle} aria-label="Profile">
               <Avatar name={currentUser.handle} size="sm" />
             </Link>
           </div>
@@ -275,7 +245,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <aside className="hidden xl:flex flex-col justify-between w-70 shrink-0 border-r border-white/10 p-4 h-full bg-[#07070A] z-20 select-none min-h-0">
           {/* Fixed Top Block */}
           <div className="space-y-4 shrink-0">
-            {/* Logo + Brand */}
+            {/* Logo Wordmark (Heading font, no trailing cursor) */}
             <div className="flex items-center justify-between px-1">
               <Link to="/home" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
                 <img
@@ -283,8 +253,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   alt="AtriaFiles Logo"
                   className="w-7 h-7 object-contain drop-shadow-[0_0_8px_rgba(229,32,47,0.3)]"
                 />
-                <span className="font-display font-bold text-base tracking-tight text-white font-mono">
-                  AtriaFiles<span className="text-[#E5202F]">_</span>
+                <span className="font-sans font-bold text-base tracking-tight text-white">
+                  AtriaFiles
                 </span>
               </Link>
             </div>
@@ -293,116 +263,109 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               type="button"
               onClick={() => setIsQuickSwitcherOpen(true)}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-[#8E8E9A] hover:text-white hover:bg-white/[0.06] transition-all cursor-pointer"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-[#8E8E9A] hover:text-white hover:bg-white/[0.06] transition-all cursor-pointer font-sans"
             >
               <div className="flex items-center gap-2">
                 <Icon icon={Search} size={14} />
                 <span>Search rooms, tags...</span>
               </div>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-[#8E8E9A]">
+              <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-[#8E8E9A]" data-meta="true">
                 {shortcutLabel}
               </kbd>
             </button>
 
-            {/* Core Primary Navigation Links */}
+            {/* Main Nav (Home, Rooms, Confessions, Collab, Messages) - 20px icons & 40px rows */}
             <nav className="space-y-1">
               <NavLink
                 to="/home"
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  `flex items-center gap-3 px-3 h-10 rounded-xl text-xs font-semibold transition-all font-sans ${
                     isActive
                       ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
                       : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04] border border-transparent'
                   }`
                 }
               >
-                <Icon icon={Home} size={16} />
-                <span>Home Stream</span>
+                <Icon icon={Home} size={20} />
+                <span>Home</span>
               </NavLink>
 
               <NavLink
                 to="/rooms"
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  `flex items-center gap-3 px-3 h-10 rounded-xl text-xs font-semibold transition-all font-sans ${
                     isActive
                       ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
                       : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04] border border-transparent'
                   }`
                 }
               >
-                <Icon icon={MessageSquare} size={16} />
-                <span>Campus Rooms</span>
+                <Icon icon={MessageSquare} size={20} />
+                <span>Rooms</span>
               </NavLink>
 
               <NavLink
                 to="/confessions"
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  `flex items-center gap-3 px-3 h-10 rounded-xl text-xs font-semibold transition-all font-sans ${
                     isActive
                       ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
                       : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04] border border-transparent'
                   }`
                 }
               >
-                <Icon icon={Flame} size={16} />
+                <Icon icon={Flame} size={20} />
                 <span>Confessions</span>
               </NavLink>
 
               <NavLink
                 to="/collab"
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  `flex items-center gap-3 px-3 h-10 rounded-xl text-xs font-semibold transition-all font-sans ${
                     isActive
                       ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
                       : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04] border border-transparent'
                   }`
                 }
               >
-                <Icon icon={Users} size={16} />
-                <span>Collab &amp; Teams</span>
+                <Icon icon={Users} size={20} />
+                <span>Collab</span>
               </NavLink>
 
               <NavLink
                 to="/dm"
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  `flex items-center gap-3 px-3 h-10 rounded-xl text-xs font-semibold transition-all font-sans ${
                     isActive
                       ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
                       : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04] border border-transparent'
                   }`
                 }
               >
-                <Icon icon={Lock} size={16} />
-                <span>Direct Messages</span>
+                <Icon icon={Lock} size={20} />
+                <span>Messages</span>
               </NavLink>
             </nav>
 
-            {/* Quick Action Button */}
+            {/* One "+ New" Button (Icon + Label on one line) */}
             <Button
               variant="primary"
               size="md"
+              leftIcon={<Plus className="w-4 h-4 stroke-[2.5]" />}
               onClick={openChoiceSheet}
-              className="w-full flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(229,32,47,0.35)] hover:shadow-[0_0_24px_rgba(229,32,47,0.5)]"
+              className="w-full shadow-[0_0_16px_rgba(229,32,47,0.35)] hover:shadow-[0_0_24px_rgba(229,32,47,0.5)]"
             >
-              <Icon icon={Plus} size={16} strokeWidth={2.5} />
-              <span>Create Post</span>
+              + New
             </Button>
           </div>
 
-          {/* Scrollable Channels Block */}
-          <div className="flex-1 overflow-y-auto py-3 space-y-3 min-h-0 border-t border-white/5 my-2">
-            <div className="flex items-center justify-between px-1 text-[11px] font-mono text-[#8E8E9A] uppercase tracking-wider">
-              <span>Rooms Directory</span>
-              <Link to="/rooms" className="hover:text-white">
-                All
-              </Link>
-            </div>
-
+          {/* Compact Rooms List with icon, DISPLAY NAME, unread dot or count */}
+          <div className="flex-1 overflow-y-auto py-3 space-y-1 min-h-0 border-t border-white/5 my-2">
             {roomsData && (
               <div className="space-y-1">
                 {Object.values(roomsData)
                   .flat()
-                  .slice(0, 7)
+                  .slice(0, 6)
                   .map((room: any) => {
                     const isRoomActive =
                       activeRoomSlug === room.slug ||
@@ -412,18 +375,23 @@ export const AppShell: React.FC<AppShellProps> = ({
                       <Link
                         key={room.id}
                         to={`/rooms/${room.slug}`}
-                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors font-sans ${
                           isRoomActive
                             ? 'bg-white/10 text-white font-semibold'
                             : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.03]'
                         }`}
                       >
-                        <span className="truncate">#{room.slug}</span>
-                        {room.onlineCount > 0 && (
-                          <span className="text-[10px] font-mono text-[#30D158]">
+                        <div className="flex items-center gap-2 truncate">
+                          <Icon icon={MessageSquare} size={14} className="shrink-0 text-[#8E8E9A]" />
+                          <span className="truncate">{room.name}</span>
+                        </div>
+                        {room.onlineCount > 0 ? (
+                          <span className="text-[10px] text-[#30D158]" data-meta="true">
                             {room.onlineCount}
                           </span>
-                        )}
+                        ) : room.unreadCount > 0 ? (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#E5202F] shrink-0" />
+                        ) : null}
                       </Link>
                     );
                   })}
@@ -431,7 +399,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             )}
           </div>
 
-          {/* Fixed User Card Block (Bottom) */}
+          {/* Fixed Profile Chip (Bottom): Avatar, Handle, Role Tag */}
           <div className="pt-3 border-t border-white/10 shrink-0">
             <Link
               to="/me"
@@ -440,91 +408,30 @@ export const AppShell: React.FC<AppShellProps> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 <Avatar name={currentUser.handle} size="sm" />
                 <div className="truncate text-left">
-                  <div className="text-xs font-semibold text-white truncate group-hover:text-[#FF5A66] transition-colors">
-                    @{currentUser.handle}
+                  <div className="text-xs font-semibold text-white truncate group-hover:text-[#FF5A66] transition-colors font-sans">
+                    {currentUser.handle}
                   </div>
-                  <div className="text-[10px] font-mono text-[#8E8E9A] uppercase">
-                    {currentUser.role}
-                  </div>
+                  <UserTags
+                    affiliation={(currentUser as any).affiliation || 'student'}
+                    role={currentUser.role}
+                    verificationLevel={(currentUser as any).verificationLevel}
+                    cohortYear={(currentUser as any).cohortYear}
+                    branchCode={(currentUser as any).branchCode}
+                    showCohortTagPreference={false}
+                    roomAllowsCohortTags={false}
+                  />
                 </div>
               </div>
-              <Icon icon={Shield} size={14} className="text-[#8E8E9A] group-hover:text-white shrink-0" />
             </Link>
           </div>
         </aside>
 
-        {/* 2c. Primary Content Area (Route Pages) */}
+        {/* 2c. Primary Content Area (Centered Content Column) */}
         <main className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto bg-[#07070A] relative select-text">
-          {children}
+          <div className="w-full max-w-[960px] mx-auto px-4 md:px-6 lg:px-8 py-4 flex-1">
+            {children}
+          </div>
         </main>
-
-        {/* 2d. Desktop Right Context Rail (1440px and up) - 320px wide */}
-        <aside className="hidden 2xl:flex flex-col justify-between w-80 shrink-0 border-l border-white/10 p-4 h-full bg-[#07070A] z-10 select-none overflow-y-auto min-h-0">
-          <div className="space-y-4">
-            {/* Daily Prompt Widget */}
-            {dailyPromptData?.prompt && (
-              <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3 text-left">
-                <div className="flex items-center gap-2 text-xs font-mono text-[#E5202F] font-bold">
-                  <Icon icon={Sparkles} size={14} />
-                  <span>CAMPUS PULSE PROMPT</span>
-                </div>
-                <p className="text-xs text-white font-medium leading-relaxed">
-                  &ldquo;{dailyPromptData.prompt.promptText}&rdquo;
-                </p>
-                <div className="flex items-center justify-between pt-1 border-t border-white/5 text-[11px] font-mono text-[#8E8E9A]">
-                  <span>{dailyPromptData.prompt.responseCount} responses</span>
-                  <Link
-                    to="/home"
-                    className="text-[#E5202F] hover:underline font-semibold"
-                  >
-                    Answer &rarr;
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            {/* Pinned Official Announcement */}
-            {announcementData?.announcement && (
-              <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-2 text-left">
-                <div className="flex items-center gap-2 text-xs font-mono text-[#FFD60A] font-bold">
-                  <Icon icon={Award} size={14} />
-                  <span>OFFICIAL NOTICE</span>
-                </div>
-                <h4 className="text-xs font-semibold text-white">
-                  {announcementData.announcement.title}
-                </h4>
-                <p className="text-xs text-[#8E8E9A] line-clamp-3 leading-relaxed">
-                  {announcementData.announcement.body}
-                </p>
-              </div>
-            )}
-
-            {/* Campus Guidelines / Ethics Box */}
-            <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/5 space-y-2 text-left">
-              <div className="text-xs font-mono text-[#8E8E9A] font-bold uppercase">
-                Enclave Principles
-              </div>
-              <ul className="text-xs text-[#8E8E9A] space-y-1.5 list-disc list-inside">
-                <li>Strict student anonymity</li>
-                <li>Zero personal attacks or doxxing</li>
-                <li>Roll numbers permanently scrubbed</li>
-              </ul>
-              <div className="pt-2">
-                <Link
-                  to="/rules"
-                  className="text-xs font-mono text-[#FF5A66] hover:underline"
-                >
-                  Read Community Charter &rarr;
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-white/5 text-[11px] font-mono text-[#8E8E9A] text-left">
-            <div>AtriaFiles Campus Network</div>
-            <div className="text-[#63636E]">Independent Student Platform</div>
-          </div>
-        </aside>
       </div>
 
       {/* -------------------------------------------------------------------
@@ -544,7 +451,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           }
         >
           <Icon icon={Home} size={20} />
-          <span className="text-[9px] font-mono mt-0.5">Home</span>
+          <span className="text-[9px] font-sans mt-0.5">Home</span>
         </NavLink>
 
         <NavLink
@@ -557,7 +464,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           }
         >
           <Icon icon={MessageSquare} size={20} />
-          <span className="text-[9px] font-mono mt-0.5">Rooms</span>
+          <span className="text-[9px] font-sans mt-0.5">Rooms</span>
         </NavLink>
 
         {/* Floating Center Action Button */}
@@ -580,7 +487,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           }
         >
           <Icon icon={Flame} size={20} />
-          <span className="text-[9px] font-mono mt-0.5">Secrets</span>
+          <span className="text-[9px] font-sans mt-0.5">Confess</span>
         </NavLink>
 
         <NavLink
@@ -593,7 +500,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           }
         >
           <Avatar name={currentUser.handle} size="xs" />
-          <span className="text-[9px] font-mono mt-0.5">Me</span>
+          <span className="text-[9px] font-sans mt-0.5">Me</span>
         </NavLink>
       </nav>
 
@@ -626,8 +533,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               <Icon icon={Flame} size={20} />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white">Post Anonymous Confession</div>
-              <div className="text-xs text-[#8E8E9A]">Secret confession or campus tea</div>
+              <div className="text-sm font-semibold text-white font-sans">Post Anonymous Confession</div>
+              <div className="text-xs text-[#8E8E9A] font-sans">Secret confession or campus tea</div>
             </div>
           </button>
 
@@ -644,8 +551,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               <Icon icon={Users} size={20} />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white">Post Project Collaboration</div>
-              <div className="text-xs text-[#8E8E9A]">Find hackathon teammates &amp; build squads</div>
+              <div className="text-sm font-semibold text-white font-sans">Post Project Collaboration</div>
+              <div className="text-xs text-[#8E8E9A] font-sans">Find hackathon teammates &amp; build squads</div>
             </div>
           </button>
 
@@ -662,8 +569,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               <Icon icon={Compass} size={20} />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white">Propose New Channel</div>
-              <div className="text-xs text-[#8E8E9A]">Request a dedicated topic enclave</div>
+              <div className="text-sm font-semibold text-white font-sans">Propose New Channel</div>
+              <div className="text-xs text-[#8E8E9A] font-sans">Request a dedicated topic enclave</div>
             </div>
           </button>
         </div>

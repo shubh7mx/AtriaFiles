@@ -1,12 +1,10 @@
 import { Hono } from 'hono';
-import { eq, and, sql, gte, desc, inArray } from 'drizzle-orm';
+import { eq, and, gte, or } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   reports,
   messages,
   confessions,
-  comments,
-  collabPosts,
   users,
   blocks,
   userStrikes,
@@ -117,7 +115,12 @@ unifiedReportRouter.post('/unified', requireAuth, async (c) => {
       };
     }
   } else if (targetType === 'profile' || targetType === 'avatar') {
-    const [targetProfile] = await db.select().from(users).where(eq(users.handle, targetId)).limit(1);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId);
+    const [targetProfile] = await db
+      .select()
+      .from(users)
+      .where(isUuid ? or(eq(users.id, targetId), eq(users.handle, targetId)) : eq(users.handle, targetId))
+      .limit(1);
     if (targetProfile) {
       targetAuthorId = targetProfile.id;
       contextSnapshot.profile = {
@@ -131,6 +134,20 @@ unifiedReportRouter.post('/unified', requireAuth, async (c) => {
   // 3. Compute reporter weight
   const weight = await calculateReporterWeight(user.id, user.createdAt);
 
+  // Map to DB enum
+  const dbReason =
+    reason === 'violence' || reason === 'harassment'
+      ? 'harassment'
+      : reason === 'sexual'
+      ? 'phone_or_social'
+      : reason === 'doxxing'
+      ? 'real_name'
+      : reason === 'hate'
+      ? 'hate_speech'
+      : reason === 'spam'
+      ? 'spam'
+      : 'other';
+
   // 4. Insert report record
   const [createdReport] = await db
     .insert(reports)
@@ -138,11 +155,11 @@ unifiedReportRouter.post('/unified', requireAuth, async (c) => {
       reporterId: user.id,
       targetType,
       targetId,
-      reason: reason as any,
-      details: details || null,
+      reason: dbReason as any,
+      note: details || null,
       contextSnapshot,
       reporterWeight: weight,
-      status: 'pending',
+      status: 'open',
     })
     .returning();
 
@@ -245,7 +262,7 @@ unifiedReportRouter.post('/mod/action', requireAuth, requireRole(['mod', 'admin'
     const newHandle = `Operative_${Math.floor(Math.random() * 100000)}`;
     await db.update(users).set({ handle: newHandle, updatedAt: new Date() }).where(eq(users.id, targetUserId));
   } else if (action === 'reset_avatar' && targetUserId) {
-    await db.update(users).set({ avatarConfig: null, avatarSeed: Math.floor(Math.random() * 1000), updatedAt: new Date() }).where(eq(users.id, targetUserId));
+    await db.update(users).set({ avatarConfig: null, updatedAt: new Date() }).where(eq(users.id, targetUserId));
   } else if (action === 'lock_avatar' && targetUserId && lockDays) {
     const lockUntil = new Date(Date.now() + lockDays * 24 * 60 * 60 * 1000);
     await db.update(users).set({ avatarLockedUntil: lockUntil }).where(eq(users.id, targetUserId));
@@ -266,20 +283,16 @@ unifiedReportRouter.post('/mod/action', requireAuth, requireRole(['mod', 'admin'
     .update(reports)
     .set({
       status: action === 'dismiss' ? 'dismissed' : 'actioned',
-      actionTaken: action,
-      decidedBy: mod.id,
-      resolvedAt: new Date(),
     })
     .where(eq(reports.id, reportId));
 
   // Log to audit log
   await db.insert(modActions).values({
-    moderatorId: mod.id,
+    actorId: mod.id,
     action: `report_${action}`,
     targetType: report.targetType,
     targetId: report.targetId,
-    reason: reason || note || 'Resolved by moderator',
-    metadata: { reportId: report.id, action },
+    note: reason || note || 'Resolved by moderator',
   });
 
   return c.json({ ok: true });

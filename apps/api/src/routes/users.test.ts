@@ -20,7 +20,6 @@ describe('User Profiles & Privacy API (/api/users/:handle)', () => {
       .values({
         emailHash,
         handle,
-        avatarSeed: Math.floor(Math.random() * 10000),
         role,
       })
       .returning();
@@ -46,7 +45,7 @@ describe('User Profiles & Privacy API (/api/users/:handle)', () => {
     });
 
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; profile?: Record<string, unknown> };
+    const body = (await res.json()) as any;
     expect(body.ok).toBe(true);
     expect(body.profile).toBeDefined();
 
@@ -100,18 +99,18 @@ describe('User Profiles & Privacy API (/api/users/:handle)', () => {
       },
       body: JSON.stringify({
         avatarConfig: {
-          v: 1,
-          variant: 'pixel',
-          paletteIndex: 2,
-          seed: 'alice-custom-seed',
+          v: 2,
+          variant: 'beam',
+          palette: 'underground',
+          seed: 'alicecustom1',
         },
       }),
     });
 
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { ok: boolean; avatarConfig: { variant: string; paletteIndex: number } };
+    const body = (await res.json()) as any;
     expect(body.ok).toBe(true);
-    expect(body.avatarConfig.variant).toBe('pixel');
-    expect(body.avatarConfig.paletteIndex).toBe(2);
+    expect(body.avatarConfig.variant).toBe('beam');
+    expect(body.avatarConfig.palette).toBe('underground');
   });
 });

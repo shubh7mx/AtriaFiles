@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
-import { reports, modActions } from '../db/schema/index.js';
+import { reports } from '../db/schema/index.js';
 import { sendOtpEmail } from '../lib/mailer.js';
 
 export const grievanceRouter = new Hono();
@@ -36,8 +36,7 @@ grievanceRouter.post('/grievance', async (c) => {
       targetType: 'grievance',
       targetId: targetUrl || 'global',
       reason: isUrgent ? 'harassment' : 'spam',
-      details: `[GRIEVANCE - ${ticketType.toUpperCase()}] Reply: ${replyEmail}\n\n${details}`,
-      reporterWeight: isUrgent ? 150 : 100,
+      note: `[GRIEVANCE - ${ticketType.toUpperCase()}] Reply: ${replyEmail}\n\n${details}`,
       status: 'open',
     })
     .returning();

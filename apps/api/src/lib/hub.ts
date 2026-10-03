@@ -129,6 +129,10 @@ export class InMemoryHub implements PubSubHub {
     return this.rooms.get(roomSlug)?.size ?? 0;
   }
 
+  getTotalOnlineCount(): number {
+    return this.allSubscribers.size;
+  }
+
   getAllOnlineCounts(): Record<string, number> {
     const counts: Record<string, number> = {};
     for (const [slug, map] of this.rooms.entries()) {

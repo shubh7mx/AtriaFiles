@@ -19,7 +19,6 @@ describe('Notifications, Unread Tracking, Daily Prompt & Push Rules', () => {
         .values({
           emailHash,
           handle: `NotifUser${Math.floor(Math.random() * 100000)}`,
-          avatarSeed: Math.floor(Math.random() * 10000),
           role,
         })
         .returning();

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createApp } from '../app.js';
 import { db } from '../db/connection.js';
-import { users, sessions, confessions, messages, rooms, reports, userStrikes, contentAppeals } from '../db/schema/tables.js';
+import { users, sessions, confessions, messages, rooms, reports } from '../db/schema/tables.js';
 import { hashEmail, hashSecret } from '../lib/crypto.js';
-import { eq, and } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
   const app = createApp();
@@ -24,7 +24,6 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
       .values({
         emailHash: hashEmail(emailA),
         handle: `Author_${randomSuffix}`,
-        avatarSeed: 101,
         role: 'member',
       })
       .returning();
@@ -34,7 +33,6 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
       .values({
         emailHash: hashEmail(emailB),
         handle: `Mod_${randomSuffix}`,
-        avatarSeed: 999,
         role: 'mod',
       })
       .returning();
@@ -58,28 +56,32 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
     [testRoom] = await db
       .insert(rooms)
       .values({
-        slug: `room-${randomSuffix}`,
+        slug: `test-room-${randomSuffix}`,
         name: `Test Room ${randomSuffix}`,
+        description: 'Test room description',
         type: 'chat',
+        isLocked: false,
+        isArchived: false,
       })
       .returning();
   });
 
-  // 1. Shareable Cards Safety & Privacy
-  describe('Shareable Cards Safety & Privacy', () => {
-    it('generates shareable confession card and asserts NO author info is present', async () => {
+  // 1. Shareable Cards & Anonymity Invariant Tests
+  describe('Share Card Generation', () => {
+    it('GET /api/confessions/:id/share.png generates SVG and NEVER embeds author identity or secrets', async () => {
       const [conf] = await db
         .insert(confessions)
         .values({
           authorId: testUser.id,
-          body: 'Secret test confession text for image generation.',
+          body: 'Secret test confession text',
           status: 'approved',
           isShareable: true,
-          isSelfHarm: false,
         })
         .returning();
 
-      const res = await app.request(`/api/confessions/${conf.id}/share.png`, {
+      expect(conf).toBeDefined();
+
+      const res = await app.request(`/api/confessions/${conf!.id}/share.png`, {
         method: 'GET',
         headers: { Cookie: testUserCookie },
       });
@@ -106,7 +108,9 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
         })
         .returning();
 
-      const res = await app.request(`/api/confessions/${harmConf.id}/share.png`, {
+      expect(harmConf).toBeDefined();
+
+      const res = await app.request(`/api/confessions/${harmConf!.id}/share.png`, {
         method: 'GET',
         headers: { Cookie: testUserCookie },
       });
@@ -128,6 +132,8 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
         })
         .returning();
 
+      expect(msg).toBeDefined();
+
       const reportRes = await app.request('/api/reports/unified', {
         method: 'POST',
         headers: {
@@ -136,18 +142,17 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
         },
         body: JSON.stringify({
           targetType: 'message',
-          targetId: String(msg.id),
+          targetId: String(msg!.id),
           reason: 'violence',
-          details: 'Direct violence threat',
         }),
       });
 
       expect(reportRes.status).toBe(200);
-      const reportBody = await reportRes.json();
+      const reportBody = (await reportRes.json()) as any;
       expect(reportBody.isSevere).toBe(true);
 
       // Verify message is immediately hidden
-      const [updatedMsg] = await db.select().from(messages).where(eq(messages.id, msg.id));
+      const [updatedMsg] = await db.select().from(messages).where(eq(messages.id, msg!.id));
       expect(updatedMsg?.status).toBe('hidden');
     });
 
@@ -162,6 +167,8 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
         })
         .returning();
 
+      expect(msg).toBeDefined();
+
       const res = await app.request('/api/reports/unified', {
         method: 'POST',
         headers: {
@@ -170,13 +177,13 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
         },
         body: JSON.stringify({
           targetType: 'message',
-          targetId: String(msg.id),
+          targetId: String(msg!.id),
           reason: 'harassment',
         }),
       });
 
       expect(res.status).toBe(200);
-      const [rep] = await db.select().from(reports).where(eq(reports.targetId, String(msg.id)));
+      const [rep] = await db.select().from(reports).where(eq(reports.targetId, String(msg!.id)));
       expect(rep?.contextSnapshot).toBeDefined();
       expect((rep?.contextSnapshot as any)?.message?.body).toBe('Evidence snapshot original text');
     });
@@ -191,10 +198,12 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
           reporterId: modUser.id,
           targetType: 'profile',
           targetId: testUser.handle,
-          reason: 'offensive_name_or_avatar',
-          status: 'pending',
+          reason: 'other',
+          status: 'open',
         })
         .returning();
+
+      expect(rep).toBeDefined();
 
       const modRes = await app.request('/api/reports/mod/action', {
         method: 'POST',
@@ -203,7 +212,7 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
           Cookie: modUserCookie,
         },
         body: JSON.stringify({
-          reportId: rep.id,
+          reportId: rep!.id,
           action: 'reset_name',
           targetUserId: testUser.id,
           reason: 'Offensive name violation',
@@ -227,6 +236,8 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
         })
         .returning();
 
+      expect(rep).toBeDefined();
+
       const appealRes = await app.request('/api/reports/appeal', {
         method: 'POST',
         headers: {
@@ -234,13 +245,13 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
           Cookie: testUserCookie,
         },
         body: JSON.stringify({
-          reportId: rep.id,
+          reportId: rep!.id,
           reason: 'I believe my message was taken out of context.',
         }),
       });
 
       expect(appealRes.status).toBe(200);
-      const appealBody = await appealRes.json();
+      const appealBody = (await appealRes.json()) as any;
       expect(appealBody.ok).toBe(true);
       expect(appealBody.appealId).toBeDefined();
     });

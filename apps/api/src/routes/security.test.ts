@@ -18,7 +18,6 @@ describe('Security Audit & Penetration Tests', () => {
         .values({
           emailHash,
           handle: `SecUser${Math.floor(Math.random() * 100000)}`,
-          avatarSeed: Math.floor(Math.random() * 10000),
           role,
           status,
         })
@@ -97,7 +96,6 @@ describe('Security Audit & Penetration Tests', () => {
     await db.insert(roomMembers).values({
       roomId: privateRoom!.id,
       userId: alice.user.id,
-      role: 'member',
     });
 
     // Intruder attempts to fetch private messages

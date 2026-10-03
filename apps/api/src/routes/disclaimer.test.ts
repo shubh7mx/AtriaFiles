@@ -23,12 +23,11 @@ describe('Public Copy, Non-Affiliation Disclaimers & Anonymity Invariants', () =
       .values({
         emailHash: hashEmail(`disclaimer-${randomSuffix}@atria.edu`),
         handle: `Disclaimer_${randomSuffix}`,
-        avatarSeed: 123,
         role: 'member',
       })
       .returning();
 
     // Verify raw user has email hash but public endpoint maps strictly without it
-    expect(testUser.emailHash).toBeDefined();
+    expect(testUser!.emailHash).toBeDefined();
   });
 });

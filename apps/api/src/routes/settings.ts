@@ -1,31 +1,25 @@
 import { Hono } from 'hono';
-import { eq, and, sql, gte, inArray } from 'drizzle-orm';
+import { eq, and, sql, gte } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   users,
   sessions,
   privacySettings,
   handleHistory,
-  userStats,
-  userActivityDays,
   dataExports,
   messages,
   comments,
   confessions,
   karmaEvents,
-  blocks,
 } from '../db/schema/tables.js';
 import { requireAuth } from '../middlewares/auth.js';
 import {
   privacySettingsSchema,
-  userStatsSchema,
   changeHandleInputSchema,
   type PrivacySettingsDto,
-  type UserStatsDto,
   type ActiveSessionDto,
 } from '@atrifiles/shared';
-import { calculateTier } from '../lib/karma-engine.js';
-import { hashSecret, generateRandomHandle } from '../lib/crypto.js';
+import { generateRandomHandle } from '../lib/crypto.js';
 import { invalidateUserShareCards } from './share.js';
 
 export const settingsRouter = new Hono();
@@ -379,7 +373,6 @@ settingsRouter.post('/account/delete', requireAuth, async (c) => {
           handle: `DeletedUser_${Math.floor(Math.random() * 100000)}`,
           status: 'banned',
           avatarConfig: null,
-          avatarSeed: 0,
         })
         .where(eq(users.id, user.id));
     } else {

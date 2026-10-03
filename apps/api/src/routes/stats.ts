@@ -1,17 +1,39 @@
 import { Hono } from 'hono';
-import { eq, and, sql, gte, desc } from 'drizzle-orm';
+import { eq, and, sql, gte } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
-  users,
   userStats,
   userActivityDays,
   karmaEvents,
+  confessions,
 } from '../db/schema/tables.js';
 import { requireAuth } from '../middlewares/auth.js';
 import { type UserStatsDto, userStatsSchema } from '@atrifiles/shared';
 import { calculateTier } from '../lib/karma-engine.js';
+import { hub } from '../lib/hub.js';
 
 export const statsRouter = new Hono();
+
+/**
+ * GET /api/me/pulse
+ * Lightweight live counters for the Home screen compact header.
+ */
+statsRouter.get('/pulse', async (c) => {
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const [confCount] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(confessions)
+    .where(and(eq(confessions.status, 'approved'), gte(confessions.createdAt, oneDayAgo)));
+
+  const onlineCount = hub.getTotalOnlineCount();
+  const confessionsToday = Number(confCount?.count || 0);
+
+  return c.json({
+    ok: true,
+    onlineCount,
+    confessionsToday,
+  });
+});
 
 /**
  * GET /api/me/stats

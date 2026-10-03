@@ -18,7 +18,6 @@ describe('Moderation, Reports, and Auto-Hide Integration Tests', () => {
         .values({
           emailHash,
           handle: `ModTestUser${Math.floor(Math.random() * 100000)}`,
-          avatarSeed: Math.floor(Math.random() * 10000),
           role,
         })
         .returning();
@@ -197,7 +196,7 @@ describe('Moderation, Reports, and Auto-Hide Integration Tests', () => {
 
   it('Self-harm reports trigger high priority flag and return safety resources', async () => {
     const app = createApp();
-    const student = await createTestUser('concerned_student@atria.edu', 'member');
+    const student = await createTestUser(`concerned_student_${Date.now()}@atria.edu`, 'member');
 
     const reportRes = await app.request('/api/reports', {
       method: 'POST',

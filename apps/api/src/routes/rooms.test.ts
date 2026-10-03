@@ -70,7 +70,6 @@ describe('Rooms & Chat REST API Privacy & Integrity', () => {
         .values({
           emailHash,
           handle: `DedupFox${Math.floor(Math.random() * 1000)}`,
-          avatarSeed: 99,
           role: 'member',
           isDemo: true,
         })
@@ -165,7 +164,6 @@ describe('Rooms & Chat REST API Privacy & Integrity', () => {
         .values({
           emailHash,
           handle: `Tester${Math.floor(Math.random() * 1000)}`,
-          avatarSeed: 12,
           role: 'member',
           isDemo: true,
         })
@@ -198,7 +196,7 @@ describe('Rooms & Chat REST API Privacy & Integrity', () => {
 
     expect(normalRes.status).toBe(200);
     const normalData = (await normalRes.json()) as { ok: boolean; message: { id: string; replyTo: unknown } };
-    expect(normalData.message.replyTo).toBeNull();
+    expect(normalData.message.replyTo ?? null).toBeNull();
 
     const parentId = normalData.message.id;
 

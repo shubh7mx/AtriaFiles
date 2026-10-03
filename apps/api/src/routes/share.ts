@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import crypto from 'node:crypto';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../db/connection.js';
-import { confessions, userStats, users } from '../db/schema/tables.js';
+import { confessions, userStats } from '../db/schema/tables.js';
 import { requireAuth } from '../middlewares/auth.js';
-import { shareCardOptionsSchema, userStatCardOptionsSchema, renderAvatarSvg, type AvatarConfig } from '@atrifiles/shared';
+import { renderAvatarSvg, type AvatarConfig } from '@atrifiles/shared';
 import { calculateTier } from '../lib/karma-engine.js';
 
 export const shareRouter = new Hono();
@@ -36,7 +36,7 @@ function generateSvgCard(params: {
   badge?: string;
   avatarSvg?: string;
 }) {
-  const { width, height, title, body, subtitle, template, badge, avatarSvg } = params;
+  const { width, height, title, body, subtitle, badge, avatarSvg } = params;
 
   return `
   <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
@@ -159,7 +159,7 @@ shareRouter.get('/confessions/:id/share.png', requireAuth, async (c) => {
   if (cached) {
     c.header('Content-Type', cached.contentType);
     c.header('Cache-Control', 'public, max-age=86400');
-    return c.body(cached.buffer);
+    return c.body(cached.buffer as any);
   }
 
   const seqNumber = confession.id.replace(/-/g, '').substring(0, 6).toUpperCase();
@@ -217,7 +217,7 @@ shareRouter.get('/me/stat-card.png', requireAuth, async (c) => {
   if (cached) {
     c.header('Content-Type', cached.contentType);
     c.header('Cache-Control', 'private, max-age=3600');
-    return c.body(cached.buffer);
+    return c.body(cached.buffer as any);
   }
 
   // Draw user's avatar SVG for Dossier (ID photo style)
@@ -243,7 +243,7 @@ shareRouter.get('/me/stat-card.png', requireAuth, async (c) => {
     subtitle: `Verified AtriaFiles Campus Operative`,
     template,
     badge: tierInfo.tierName.toUpperCase(),
-    avatarSvg,
+    ...(avatarSvg ? { avatarSvg } : {}),
   });
 
   const buffer = Buffer.from(svg);
@@ -251,5 +251,5 @@ shareRouter.get('/me/stat-card.png', requireAuth, async (c) => {
 
   c.header('Content-Type', 'image/svg+xml');
   c.header('Cache-Control', 'private, max-age=3600');
-  return c.body(buffer);
+  return c.body(buffer as any);
 });

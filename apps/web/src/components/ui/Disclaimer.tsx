@@ -17,7 +17,7 @@ export const Disclaimer: React.FC<DisclaimerProps> = ({
     return (
       <p
         id={id}
-        className={`text-xs font-mono text-[#8E8E9A] leading-relaxed select-none ${className}`}
+        className={`text-xs font-sans text-[#8E8E9A] leading-relaxed select-none ${className}`}
       >
         Independent student project. Not affiliated with Atria Institute of Technology, Atria University or any other institution.
       </p>
@@ -32,7 +32,7 @@ export const Disclaimer: React.FC<DisclaimerProps> = ({
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-[#E5202F]/80" />
-          <span className="font-mono uppercase tracking-wider text-xs font-bold text-white">
+          <span className="font-sans uppercase tracking-[0.06em] text-xs font-semibold text-white">
             NON-AFFILIATION &amp; LEGAL DISCLAIMER
           </span>
         </div>
@@ -42,7 +42,7 @@ export const Disclaimer: React.FC<DisclaimerProps> = ({
         <p>
           Posts on AtriaFiles are written by individual users and do not represent any institution. AtriaFiles is not an official channel for complaints, grievances or emergencies; for urgent help, contact campus authorities or local emergency services.
         </p>
-        <p className="font-mono text-xs text-[#ECECF1]/90 pt-1">
+        <p className="font-sans text-xs text-[#ECECF1]/90 pt-1">
           To report content or contact the team:{' '}
           <a
             href={`mailto:${contactEmail}`}

@@ -64,11 +64,11 @@ export function GrievancePage() {
       <Page maxWidth="720" className="relative z-10">
         <Stack gap={24}>
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-mono uppercase tracking-wider text-[#E5202F] font-bold">
+            <span className="text-xs font-sans uppercase tracking-[0.06em] text-[#E5202F] font-semibold">
               STATUTORY REDRESSAL
             </span>
             <h1 className="text-3xl font-sans text-white font-bold">Grievance Redressal Portal</h1>
-            <Text variant="caption" muted className="font-mono">
+            <Text variant="caption" muted className="font-sans" data-meta="true">
               SLA: 24h Acknowledgment &bull; Urgent Takedown within 24h &bull; Standard Resolution within 15d
             </Text>
           </div>

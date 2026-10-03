@@ -157,10 +157,10 @@ export const Label: React.FC<{
 }> = ({ children, variant = 'field', className = '' }) => {
   if (variant === 'eyebrow' || variant === 'section') {
     return (
-      <span className={`text-xs font-mono uppercase tracking-wider text-[#E5202F] font-bold ${className}`}>
+      <span className={`text-xs font-sans uppercase tracking-[0.06em] text-[#E5202F] font-semibold ${className}`}>
         {children}
       </span>
     );
   }
-  return <label className={`text-xs font-mono text-[#8E8E9A] ${className}`}>{children}</label>;
+  return <label className={`text-xs font-sans text-[#8E8E9A] ${className}`}>{children}</label>;
 };

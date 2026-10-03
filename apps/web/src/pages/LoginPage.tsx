@@ -232,10 +232,11 @@ export function LoginPage() {
                 size="lg"
                 isLoading={isLoading}
                 disabled={!email || !email.includes('@')}
-                className="w-full h-13 shadow-[0_0_20px_rgba(229,32,47,0.35)] flex items-center justify-center gap-2"
+                rightIcon={<Icon icon={ArrowRight} size={18} />}
+                labelShort="Send Code"
+                className="w-full h-13 shadow-[0_0_20px_rgba(229,32,47,0.35)]"
               >
-                <span>Send Access Code</span>
-                <Icon icon={ArrowRight} size={18} />
+                Send Access Code
               </Button>
             </form>
           )}
@@ -315,11 +316,11 @@ export function LoginPage() {
               <div className="w-16 h-16 rounded-full bg-[#30D158]/10 border border-[#30D158]/40 flex items-center justify-center text-[#30D158] animate-bounce">
                 <Icon icon={ShieldCheck} size={32} />
               </div>
-              <div className="type-h2 font-mono font-bold text-white tracking-wider">
+              <div className="text-xl sm:text-2xl font-sans font-bold text-white tracking-wider">
                 ACCESS GRANTED
               </div>
-              <p className="type-caption text-[#8E8E9A] font-mono">
-                Decryption keys verified. Entering network...
+              <p className="type-caption text-[#8E8E9A] font-sans">
+                Keys verified. Entering network...
               </p>
             </div>
           )}
@@ -341,7 +342,7 @@ export function LoginPage() {
                 />
 
                 <div className="w-full px-2 text-center overflow-hidden">
-                  <span className="text-xl sm:text-2xl font-mono font-bold text-white tracking-wide break-all inline-block max-w-full">
+                  <span className="text-xl sm:text-2xl font-sans font-bold text-white tracking-wide break-all inline-block max-w-full">
                     @{onboardingUser.handle.slice(0, revealedHandleIndex)}
                     {revealedHandleIndex < onboardingUser.handle.length && (
                       <span className="text-[#E5202F] animate-pulse">_</span>

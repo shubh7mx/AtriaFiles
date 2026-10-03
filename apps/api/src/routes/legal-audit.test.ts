@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
+import path from 'node:path';
 import { users } from '../db/schema/tables.js';
 import { getTableColumns } from 'drizzle-orm';
 
 describe('Data Inventory & Legal Compliance Audits', () => {
   it('ensures DATA_INVENTORY.md exists and documents user columns', () => {
-    const docPath = 'docs/legal/DATA_INVENTORY.md';
+    let docPath = 'docs/legal/DATA_INVENTORY.md';
+    if (!fs.existsSync(docPath)) {
+      docPath = path.resolve(process.cwd(), '../../docs/legal/DATA_INVENTORY.md');
+    }
     expect(fs.existsSync(docPath)).toBe(true);
 
     const docContent = fs.readFileSync(docPath, 'utf-8');

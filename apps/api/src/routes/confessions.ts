@@ -274,7 +274,7 @@ confessionsRouter.get('/:id', async (c) => {
       status: comments.status,
       createdAt: comments.createdAt,
       authorHandle: users.handle,
-      authorAvatarSeed: users.avatarSeed,
+      authorAvatarConfig: users.avatarConfig,
     })
     .from(comments)
     .innerJoin(users, eq(comments.authorId, users.id))
@@ -327,7 +327,7 @@ confessionsRouter.get('/:id', async (c) => {
       confessionId: cm.confessionId,
       parentId: cm.parentId,
       authorHandle: cm.authorHandle,
-      authorAvatarSeed: cm.authorAvatarSeed,
+      authorAvatarSeed: 0,
       body: cm.body,
       status: cm.status,
       reactions: commentReactionMap.get(cm.id) || createEmptyReactions(),
@@ -412,7 +412,7 @@ confessionsRouter.post('/:id/comments', requireAuth, async (c) => {
     confessionId: created!.confessionId,
     parentId: created!.parentId,
     authorHandle: user.handle,
-    authorAvatarSeed: user.avatarSeed,
+    authorAvatarSeed: 0,
     body: created!.body,
     status: created!.status,
     reactions: createEmptyReactions(),

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createApp } from '../app.js';
 import { db } from '../db/connection.js';
-import { users, sessions, privacySettings, karmaEvents, userStats, handleHistory } from '../db/schema/tables.js';
+import { users, sessions, privacySettings, userStats } from '../db/schema/tables.js';
 import { hashEmail, hashSecret } from '../lib/crypto.js';
 import { awardKarmaEvent, reverseKarmaEvent, calculateTier } from '../lib/karma-engine.js';
-import { eq, and } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
   const app = createApp();
@@ -27,7 +27,6 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
       .values({
         emailHash: hashEmail(emailA),
         handle: `Tester_${randomSuffix}`,
-        avatarSeed: 101,
         role: 'member',
       })
       .returning();
@@ -37,7 +36,6 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
       .values({
         emailHash: hashEmail(emailB),
         handle: `Target_${randomSuffix}`,
-        avatarSeed: 202,
         role: 'member',
       })
       .returning();
@@ -74,7 +72,7 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
       });
 
       expect(res1.status).toBe(200);
-      const body1 = await res1.json();
+      const body1 = (await res1.json()) as any;
       expect(body1.ok).toBe(true);
       expect(body1.handle).toBe(targetHandle);
 
@@ -89,7 +87,7 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
       });
 
       expect(res2.status).toBe(429);
-      const body2 = await res2.json();
+      const body2 = (await res2.json()) as any;
       expect(body2.ok).toBe(false);
       expect(body2.error).toContain('locked');
     });
@@ -169,22 +167,23 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
         headers: { Cookie: otherUserCookie },
       });
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = (await res.json()) as any;
       expect(body.profile.karma).toBe(0);
       expect(body.profile).not.toHaveProperty('confessions');
       expect(body.profile).not.toHaveProperty('confessionReactionsReceived');
     });
 
     it('reverses karma ledger entries accurately', async () => {
+      const uniqueSourceId = `collab-test-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       await awardKarmaEvent({
         userId: testUser.id,
         sourceType: 'collab_join',
-        sourceId: 'collab-abc',
+        sourceId: uniqueSourceId,
         delta: 2,
         reason: 'Joined collab',
       });
 
-      const reversed = await reverseKarmaEvent('collab_join', 'collab-abc', 'Left collab');
+      const reversed = await reverseKarmaEvent('collab_join', uniqueSourceId, 'Left collab');
       expect(reversed).toBe(true);
 
       const [stats] = await db.select().from(userStats).where(eq(userStats.userId, testUser.id));
@@ -219,7 +218,7 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = (await res.json()) as any;
       expect(body.profile.karma).toBeNull();
       expect(body.profile.stats).toBeNull();
       expect(body.profile.activeRooms).toEqual([]);
@@ -242,7 +241,7 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = (await res.json()) as any;
       expect(body.profile.messageStatus).toBe('self');
       expect(body.profile.karma).toBeDefined();
     });
@@ -257,7 +256,7 @@ describe('Settings, Privacy, Handle Cooldown & Karma System Test Suite', () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = (await res.json()) as any;
       expect(body.ok).toBe(true);
       expect(body.data).toHaveProperty('user');
       expect(body.data).toHaveProperty('karmaLedger');

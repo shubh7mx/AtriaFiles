@@ -439,7 +439,7 @@ adminModRouter.get('/users', async (c) => {
   const dtos: ModUserDto[] = rawUsers.map((u) => ({
     id: u.id,
     handle: u.handle,
-    avatarSeed: u.avatarSeed,
+    avatarSeed: 0,
     role: u.role,
     status: u.status,
     createdAt: u.createdAt.toISOString(),

@@ -7,9 +7,8 @@
 export const COPY = {
   brand: {
     name: 'AtriaFiles',
-    suffix: '_',
     tagline: 'Private campus network for Atria students.',
-    metaDescription: 'A private, student-led community network for Atria Institute of Technology students.',
+    metaDescription: 'A private, student-led community network for Atria students.',
     badge: 'Members only · Students',
   },
 
@@ -20,10 +19,11 @@ export const COPY = {
     collab: 'Collab',
     messages: 'Messages',
     newPost: '+ New',
-    rules: 'House Rules',
-    privacy: 'Privacy Policy',
-    login: 'Sign In',
-    enterVault: 'Sign In',
+    rules: 'Rules',
+    privacy: 'Privacy',
+    terms: 'Terms',
+    grievance: 'Grievance',
+    login: 'Sign in',
   },
 
   rooms: {
@@ -35,9 +35,9 @@ export const COPY = {
 
   landing: {
     eyebrow: 'Members only · Students',
-    headline: 'private network for Atria students.',
-    subheadline:
-      'A student-run community for unfiltered discussion, anonymous confessions, and project collaboration. Built specifically for Atria Institute of Technology.',
+    headline: 'A private network for Atria students.',
+    subline: 'Anonymous. Moderated. Made by students.',
+    mutedNotice: 'Independent student project, not affiliated with any institution.',
     primaryCta: 'Sign In with College Email',
     secondaryCta: 'Read House Rules',
 
@@ -50,29 +50,33 @@ export const COPY = {
           id: 'confessions',
           title: 'Confessions',
           description: 'Share anonymous confessions, stories, and thoughts. No names or handles attached.',
-          previewRedacted: 'Third floor lab has the fastest Wi-Fi during lunch breaks.',
-          previewAuthor: 'Anonymous #0412',
+          previewText: 'Third floor lab has the fastest Wi-Fi during lunch breaks.',
+          previewAuthor: 'Confession #0412',
+          tag: 'Example',
         },
         {
           id: 'rooms',
           title: 'Campus Rooms',
           description: 'Topic and batch channels for real-time discussion, coursework, and campus life.',
-          previewRedacted: 'Is the internal test schedule postponed or confirmed for Monday?',
+          previewText: 'Is the internal test schedule postponed or confirmed for Monday?',
           previewAuthor: 'General Lounge',
+          tag: 'Example',
         },
         {
           id: 'collab',
           title: 'Project Collab',
           description: 'Find team members for hackathons, study groups, and side projects.',
-          previewRedacted: 'Looking for 1 frontend teammate for the upcoming 24h hackathon.',
-          previewAuthor: 'Collab Desk',
+          previewText: 'Looking for 1 frontend teammate for the upcoming 24h hackathon.',
+          previewAuthor: 'Project Collab',
+          tag: 'Example',
         },
         {
           id: 'feedback',
           title: 'Direct Messages',
-          description: 'Private 1-on-1 conversations under pseudonym handles with full block/report controls.',
-          previewRedacted: 'Sent you the notes for Module 3.',
-          previewAuthor: 'Pseudonym DM',
+          description: 'Private 1-on-1 conversations under pseudonym handles with full block and report controls.',
+          previewText: 'Sent you the notes for Module 3.',
+          previewAuthor: 'Direct Message',
+          tag: 'Example',
         },
       ],
     },
@@ -105,10 +109,10 @@ export const COPY = {
       title: "What stays hidden, what doesn't",
       subtitle: 'Clear, honest boundaries between your identity and your campus activity.',
       staysHidden: [
-        'Your raw email address (converted to a salted hash and discarded)',
+        'Your raw email address (converted to a scrambled hash made with a secret key and discarded)',
         'Your college roll number / USN sequential digits (discarded in memory)',
         'Your identity on confessions (confessions carry no author links)',
-        'Your IP address (never logged in database tables)',
+        'Your IP address (temporarily used in-memory for rate-limiting, never attached to database records, and server access logs are purged after 90 days)',
       ],
       whatShows: [
         'Your random pseudonym handle (in public chat rooms and collab)',
@@ -141,7 +145,7 @@ export const COPY = {
     closingCta: {
       title: 'Ready when you are.',
       description: 'Join your fellow Atria students in the private campus network.',
-      buttonText: 'Enter with College Email',
+      buttonText: 'Sign In with College Email',
     },
   },
 

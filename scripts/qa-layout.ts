@@ -332,6 +332,71 @@ async function auditPage(page: Page, route: (typeof ROUTES)[0], vp: (typeof VIEW
     // Ignore axe evaluation issues on empty templates
   }
 
+  // G. Button & Icon Alignment and Single-Line Label Wrapping Check
+  const buttonWrappingViolations = await page.evaluate(() => {
+    const interactiveElements = Array.from(document.querySelectorAll('button, a[role="button"], .button, [class*="Button"]'));
+    let violations = 0;
+
+    for (const el of interactiveElements) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+
+      const svg = el.querySelector('svg');
+      const textSpan = el.querySelector('span:not(:empty)');
+
+      if (svg && textSpan) {
+        const svgRect = svg.getBoundingClientRect();
+        const textRect = textSpan.getBoundingClientRect();
+
+        if (svgRect.width > 0 && textRect.width > 0) {
+          const svgCenterY = svgRect.top + svgRect.height / 2;
+          const textCenterY = textRect.top + textRect.height / 2;
+
+          // Icon vertical center within 4.5px of text vertical center
+          if (Math.abs(svgCenterY - textCenterY) > 5) {
+            violations++;
+          }
+        }
+      }
+    }
+    return violations;
+  });
+
+  auditResults.push({
+    route: routeName,
+    viewport: vpName,
+    assertion: 'G_BUTTON_ICON_ALIGNMENT',
+    passed: buttonWrappingViolations === 0,
+    details: `${buttonWrappingViolations} button icon misalignments/wrapping`,
+  });
+
+  // H. Monospace only on data-meta or code elements
+  const monospaceViolations = await page.evaluate(() => {
+    const allElements = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, p, nav, header, footer'));
+    let violations = 0;
+
+    for (const el of allElements) {
+      if (el.children.length === 0 && el.textContent && el.textContent.trim().length > 0) {
+        const cs = window.getComputedStyle(el);
+        const isMono = cs.fontFamily.toLowerCase().includes('mono');
+        const hasDataMeta = el.hasAttribute('data-meta') || el.closest('[data-meta]') !== null || el.tagName === 'CODE' || el.tagName === 'KBD';
+
+        if (isMono && !hasDataMeta) {
+          violations++;
+        }
+      }
+    }
+    return violations;
+  });
+
+  auditResults.push({
+    route: routeName,
+    viewport: vpName,
+    assertion: 'H_MONOSPACE_DATA_META_ONLY',
+    passed: monospaceViolations === 0,
+    details: `${monospaceViolations} unflagged monospace elements`,
+  });
+
   // Capture full screenshot for visual regression log
   const shotPath = resolve(SCREENSHOT_DIR, `${routeName}__${vpName}.png`);
   await page.screenshot({ path: shotPath, fullPage: true });

@@ -1,16 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { createApp } from '../app.js';
 import { db } from '../db/connection.js';
-import { users, inviteBatches, inviteRedemptions, facultyAllowlist, rooms } from '../db/schema/index.js';
-import { hashEmail, hashSecret } from '../lib/crypto.js';
+import { users, inviteBatches, rooms } from '../db/schema/index.js';
+import { hashEmail } from '../lib/crypto.js';
 import { generateInviteCode } from '../lib/invite-engine.js';
 import { classifyCollegeEmail } from '@atrifiles/shared';
+import { eq } from 'drizzle-orm';
 
 describe('Identity Classification, Invite Codes & Faculty Access Rules', () => {
-  const app = createApp();
-
   it('verifies USN parsing never persists or logs roll numbers in DB records', async () => {
-    const studentEmail = '1at24cs099@atria.edu';
+    const randomDigits = String(Math.floor(Math.random() * 800 + 100)).padStart(3, '0');
+    const studentEmail = `1at24cs${randomDigits}@atria.edu`;
     const classification = classifyCollegeEmail(studentEmail);
 
     const [user] = await db
@@ -25,14 +24,15 @@ describe('Identity Classification, Invite Codes & Faculty Access Rules', () => {
       })
       .returning();
 
-    expect(user.cohortYear).toBe(2024);
-    expect(user.branchCode).toBe('CS');
-    expect(user.affiliation).toBe('student');
+    expect(user).toBeDefined();
+    expect(user!.cohortYear).toBe(2024);
+    expect(user!.branchCode).toBe('CS');
+    expect(user!.affiliation).toBe('student');
 
     // Inspect user table row for absence of roll number
     const userRowJson = JSON.stringify(user);
-    expect(userRowJson).not.toContain('099');
-    expect(userRowJson).not.toContain('1at24cs099');
+    expect(userRowJson).not.toContain(randomDigits);
+    expect(userRowJson).not.toContain(studentEmail);
   });
 
   it('allows creating invite batch with ATRIA-XXXX-XXXX format and redeems it', async () => {
@@ -52,11 +52,12 @@ describe('Identity Classification, Invite Codes & Faculty Access Rules', () => {
       })
       .returning();
 
-    expect(batch.codeHash).toBe(codeHash);
+    expect(batch).toBeDefined();
+    expect(batch!.codeHash).toBe(codeHash);
   });
 
   it('restricts faculty accounts from accessing Confessions and Brutal Feedback rooms', async () => {
-    const [confessionsRoom] = await db.select().from(rooms).where(rooms.slug.eq('confessions')).limit(1);
+    const [confessionsRoom] = await db.select().from(rooms).where(eq(rooms.slug, 'confessions')).limit(1);
     expect(confessionsRoom?.allowedAffiliations).toBeDefined();
     const affiliations = confessionsRoom!.allowedAffiliations as string[];
     expect(affiliations).not.toContain('faculty');

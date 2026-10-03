@@ -13,6 +13,7 @@ export interface ButtonProps
   isLoading?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
+  labelShort?: string;
   children?: React.ReactNode;
   disabled?: boolean;
 }
@@ -25,6 +26,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       isLoading = false,
       leftIcon,
       rightIcon,
+      labelShort,
       children,
       className,
       disabled,
@@ -32,11 +34,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref,
   ) => {
-    // 44px minimum touch target standard
+    // Standard sizes with precise heights and padding
     const sizeClasses = {
-      sm: 'min-h-9 px-3.5 py-1.5 text-xs rounded-lg gap-1.5',
-      md: 'min-h-11 px-5 py-2.5 text-sm rounded-xl gap-2',
-      lg: 'min-h-13 px-6 py-3 text-base rounded-xl gap-2.5',
+      sm: 'h-9 px-3.5 text-xs rounded-lg gap-2',
+      md: 'h-11 px-5 text-sm rounded-xl gap-2',
+      lg: 'h-13 px-6 text-base rounded-xl gap-2.5',
     };
 
     const variantClasses = {
@@ -49,42 +51,57 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       danger:
         'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30 hover:bg-[#E5202F]/25 active:bg-[#E5202F]/35 font-medium',
       'outline-danger':
-        'bg-transparent text-[#FF5A66] border border-[#E5202F]/40 hover:bg-[#E5202F]/10 active:bg-[#E5202F]/20 font-medium',
+        'border border-[#E5202F] text-[#FF5A66] hover:bg-[#E5202F]/10 active:bg-[#E5202F]/20 font-medium',
       outline:
-        'bg-transparent text-[#ECECF1] border border-white/20 hover:bg-white/[0.06] active:bg-white/[0.1] font-medium',
+        'border border-white/20 text-[#ECECF1] hover:bg-white/[0.06] active:bg-white/[0.1] font-medium',
     };
+
+    const isDisabled = disabled || isLoading;
 
     return (
       <motion.button
         ref={ref}
-        whileHover={!disabled && !isLoading ? { scale: 1.01 } : undefined}
-        whileTap={!disabled && !isLoading ? { scale: 0.98 } : undefined}
-        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-        disabled={disabled || isLoading}
+        type="button"
+        disabled={isDisabled}
+        whileTap={!isDisabled ? { scale: 0.98 } : undefined}
+        transition={{ duration: 0.1, ease: 'easeOut' }}
         className={cn(
-          'relative inline-flex items-center justify-center font-sans select-none cursor-pointer transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF3B47] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070A]',
+          'inline-flex items-center justify-center font-sans tracking-wide transition-all duration-150 cursor-pointer select-none',
+          'whitespace-nowrap leading-none',
           sizeClasses[size],
           variantClasses[variant],
+          isDisabled && 'opacity-40 cursor-not-allowed pointer-events-none',
           className,
         )}
         {...motionProps}
       >
-        {isLoading && (
-          <span className="absolute inset-0 flex items-center justify-center bg-inherit rounded-inherit">
-            <Spinner size="sm" color={variant === 'primary' ? 'white' : 'accent'} />
+        {isLoading ? (
+          <span className="inline-flex items-center justify-center gap-2 shrink-0">
+            <Spinner size={size === 'sm' ? 'sm' : 'md'} />
+            <span className="min-w-0 truncate">Loading...</span>
           </span>
+        ) : (
+          <>
+            {leftIcon && (
+              <span className="shrink-0 flex items-center justify-center pointer-events-none [&>svg]:w-4 [&>svg]:h-4 [&>svg]:block">
+                {leftIcon}
+              </span>
+            )}
+            {labelShort ? (
+              <>
+                <span className="min-w-0 truncate hidden min-[380px]:inline">{children}</span>
+                <span className="min-w-0 truncate inline min-[380px]:hidden">{labelShort}</span>
+              </>
+            ) : (
+              <span className="min-w-0 truncate inline-block">{children}</span>
+            )}
+            {rightIcon && (
+              <span className="shrink-0 flex items-center justify-center pointer-events-none [&>svg]:w-4 [&>svg]:h-4 [&>svg]:block">
+                {rightIcon}
+              </span>
+            )}
+          </>
         )}
-
-        <span
-          className={cn(
-            'inline-flex items-center gap-inherit',
-            isLoading && 'invisible opacity-0',
-          )}
-        >
-          {leftIcon && <span className="shrink-0">{leftIcon}</span>}
-          <span>{children}</span>
-          {rightIcon && <span className="shrink-0">{rightIcon}</span>}
-        </span>
       </motion.button>
     );
   },

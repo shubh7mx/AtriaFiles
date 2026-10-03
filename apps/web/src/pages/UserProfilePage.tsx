@@ -73,9 +73,7 @@ export const UserProfilePage: React.FC = () => {
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 text-center sm:text-left">
           <Avatar
             name={profile.handle}
-            seed={profile.avatarConfig?.seed || profile.handle}
-            variant={profile.avatarConfig?.variant}
-            paletteIndex={profile.avatarConfig?.paletteIndex}
+            config={profile.avatarConfig}
             size={96}
             className="ring-4 ring-white/10 shadow-2xl"
           />

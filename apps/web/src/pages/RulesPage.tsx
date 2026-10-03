@@ -5,7 +5,6 @@ import {
   Card,
   Text,
   Label,
-  Disclaimer,
 } from '../components/ui';
 
 export function RulesPage() {

@@ -21,7 +21,7 @@ import { SESSION_COOKIE_NAME } from '../middlewares/auth.js';
 interface AuthenticatedUser {
   id: string;
   handle: string;
-  avatarSeed: number;
+  avatarConfig?: unknown;
   role: 'member' | 'mod' | 'admin';
   status: 'active' | 'shadow_banned' | 'banned';
 }
@@ -62,7 +62,7 @@ async function authenticateUpgrade(req: IncomingMessage): Promise<AuthenticatedU
   return {
     id: user.id,
     handle: user.handle,
-    avatarSeed: user.avatarSeed,
+    avatarConfig: user.avatarConfig,
     role: user.role,
     status: user.status,
   };
@@ -391,7 +391,7 @@ export function setupWebSocketServer(server: HttpServerLike) {
               roomId: room.id,
               roomSlug: room.slug,
               authorHandle: user.handle,
-              authorAvatarSeed: user.avatarSeed,
+              authorAvatarSeed: 0,
               body: createdMsg!.body,
               replyTo: replyPreview || undefined,
               createdAt: createdMsg!.createdAt.toISOString(),

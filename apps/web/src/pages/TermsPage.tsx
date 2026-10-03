@@ -16,11 +16,11 @@ export function TermsPage() {
       <Page maxWidth="720" className="relative z-10">
         <Stack gap={24}>
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-mono uppercase tracking-wider text-[#E5202F] font-bold">
+            <span className="text-xs font-sans uppercase tracking-[0.06em] text-[#E5202F] font-semibold">
               LEGAL CONTRACT
             </span>
             <h1 className="text-3xl font-sans text-white font-bold">Terms of Service</h1>
-            <Text variant="caption" muted className="font-mono">
+            <Text variant="caption" muted className="font-sans" data-meta="true">
               Version 1.0.0 &bull; Effective: 2026 Academic Session
             </Text>
           </div>
@@ -30,7 +30,7 @@ export function TermsPage() {
           <GlowCard intensity="low" className="p-6 sm:p-8">
             <Stack gap={20} className="text-xs sm:text-sm text-[#ECECF1] leading-relaxed font-sans">
               <div>
-                <h3 className="text-sm font-mono font-bold text-white uppercase mb-1">
+                <h3 className="text-xs font-sans uppercase tracking-[0.06em] font-semibold text-white mb-1">
                   1. Acceptance of Terms
                 </h3>
                 <p className="text-[#8E8E9A]">
@@ -39,7 +39,7 @@ export function TermsPage() {
               </div>
 
               <div>
-                <h3 className="text-sm font-mono font-bold text-white uppercase mb-1">
+                <h3 className="text-xs font-sans uppercase tracking-[0.06em] font-semibold text-white mb-1">
                   2. Eligibility &amp; Age Requirement (18+)
                 </h3>
                 <p className="text-[#8E8E9A]">
@@ -48,7 +48,7 @@ export function TermsPage() {
               </div>
 
               <div>
-                <h3 className="text-sm font-mono font-bold text-white uppercase mb-1">
+                <h3 className="text-xs font-sans uppercase tracking-[0.06em] font-semibold text-white mb-1">
                   3. Community Standards &amp; Non-Negotiable Boundaries
                 </h3>
                 <p className="text-[#8E8E9A]">
@@ -57,7 +57,7 @@ export function TermsPage() {
               </div>
 
               <div>
-                <h3 className="text-sm font-mono font-bold text-white uppercase mb-1">
+                <h3 className="text-xs font-sans uppercase tracking-[0.06em] font-semibold text-white mb-1">
                   4. Account Suspension &amp; Moderation
                 </h3>
                 <p className="text-[#8E8E9A]">

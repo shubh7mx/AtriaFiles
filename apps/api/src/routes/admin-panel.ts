@@ -96,7 +96,7 @@ adminRouter.get('/queue/inbox', requireAuth, requirePermission('canReviewQueue')
       .select()
       .from(reports)
       .where(eq(reports.status, 'open'))
-      .orderBy(desc(reports.reporterWeight), desc(reports.createdAt))
+      .orderBy(desc(reports.createdAt))
       .limit(50),
     db
       .select()

@@ -189,11 +189,11 @@ export async function awardKarmaEvent(params: {
 
     // 2. Recompute total karma (strictly floors at 0)
     const sumResult = await tx
-      .select({ totalKarma: sql<number>`GREATEST(0, COALESCE(SUM(delta), 0))` })
+      .select({ totalKarma: sql<number>`COALESCE(SUM(${karmaEvents.delta}), 0)::int` })
       .from(karmaEvents)
       .where(eq(karmaEvents.userId, params.userId));
 
-    const newKarma = Number(sumResult[0]?.totalKarma || 0);
+    const newKarma = Math.max(0, Number(sumResult[0]?.totalKarma || 0));
 
     // 3. Upsert user_stats
     await tx

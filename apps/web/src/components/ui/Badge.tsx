@@ -20,8 +20,8 @@ export const Badge: React.FC<BadgeProps> = ({
   dot = false,
 }) => {
   const sizeClasses = {
-    sm: 'text-xs scale-90 px-1.5 py-0.5 rounded gap-1 font-mono font-bold tracking-wider',
-    md: 'text-xs px-2 py-0.5 rounded-md gap-1.5 font-mono font-bold tracking-wider',
+    sm: 'text-[11px] px-1.5 py-0.5 rounded gap-1 font-sans font-semibold tracking-[0.06em]',
+    md: 'text-xs px-2 py-0.5 rounded-md gap-1.5 font-sans font-semibold tracking-[0.06em]',
   };
 
   const variantClasses = {

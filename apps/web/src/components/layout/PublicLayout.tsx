@@ -31,37 +31,32 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
         <div className="max-w-[1120px] mx-auto px-4 md:px-6 lg:px-8 h-full flex items-center justify-between">
           <Link
             to="/"
-            className="flex items-center gap-2.5 text-white font-mono font-bold text-base tracking-wider hover:opacity-90 transition-opacity"
+            className="flex items-center gap-2.5 text-white font-sans font-bold text-base tracking-tight hover:opacity-90 transition-opacity"
           >
             <img
               src="/logo.svg"
               alt="AtriaFiles Logo"
               className="w-8 h-8 object-contain"
             />
-            <span>
-              AtriaFiles<span className="text-[#E5202F]">_</span>
-            </span>
+            <span>AtriaFiles</span>
           </Link>
 
-          {/* Desktop Nav Links */}
+          {/* Desktop Nav Links in plain sans */}
           <nav
             aria-label="Public Navigation"
-            className="hidden md:flex items-center gap-6 text-xs font-mono text-[#8E8E9A]"
+            className="hidden md:flex items-center gap-6 text-xs font-sans font-semibold uppercase tracking-[0.06em] text-[#8E8E9A]"
           >
             <a href="/#what-is-inside" className="hover:text-white transition-colors">
-              // ARCHITECTURE
+              What's inside
+            </a>
+            <a href="/#how-it-works" className="hover:text-white transition-colors">
+              How it works
             </a>
             <Link to="/rules" className="hover:text-white transition-colors">
-              // RULES
-            </Link>
-            <Link to="/terms" className="hover:text-white transition-colors">
-              // TERMS
+              Rules
             </Link>
             <Link to="/privacy" className="hover:text-white transition-colors">
-              // PRIVACY
-            </Link>
-            <Link to="/grievance" className="hover:text-white transition-colors">
-              // GRIEVANCE
+              Privacy
             </Link>
           </nav>
 
@@ -83,18 +78,16 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
       <footer className="w-full border-t border-white/10 bg-[#07070A] py-8 text-center mt-auto">
         <div className="max-w-[1120px] mx-auto px-4 md:px-6 lg:px-8 flex flex-col gap-6 items-center">
           {/* Brand & Nav in Footer */}
-          <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-4 pb-4 border-b border-white/5 text-xs font-mono text-[#8E8E9A]">
-            <Link to="/" className="flex items-center gap-2 text-white font-bold">
+          <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-4 pb-4 border-b border-white/5 text-xs font-sans text-[#8E8E9A]">
+            <Link to="/" className="flex items-center gap-2 text-white font-bold font-sans">
               <img
                 src="/logo.svg"
                 alt="AtriaFiles Logo"
                 className="w-5 h-5 object-contain"
               />
-              <span>
-                AtriaFiles<span className="text-[#E5202F]">_</span>
-              </span>
+              <span>AtriaFiles</span>
             </Link>
-            <div className="flex items-center gap-6 flex-wrap justify-center">
+            <div className="flex items-center gap-6 flex-wrap justify-center font-sans">
               <Link to="/rules" className="hover:text-white transition-colors">
                 Rules
               </Link>
@@ -118,7 +111,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
             <Disclaimer variant="full" />
           </div>
 
-          <div className="text-[11px] font-mono text-[#63636E]">
+          <div className="text-[11px] font-sans text-[#63636E]">
             <span>AtriaFiles Network &copy; {new Date().getFullYear()}</span>
           </div>
         </div>

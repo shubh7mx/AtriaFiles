@@ -121,3 +121,10 @@ export const dmRequestsRelations = relations(dmRequests, ({ one }) => ({
     references: [rooms.id],
   }),
 }));
+
+export const reportsRelations = relations(reports, ({ one }) => ({
+  reporter: one(users, {
+    fields: [reports.reporterId],
+    references: [users.id],
+  }),
+}));

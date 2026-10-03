@@ -20,7 +20,6 @@ describe('Anonymous DMs & Anti-Harassment Safeguards', () => {
         .values({
           emailHash,
           handle: `DmUser${Math.floor(Math.random() * 100000)}`,
-          avatarSeed: Math.floor(Math.random() * 10000),
           createdAt: createdDate,
         })
         .returning();

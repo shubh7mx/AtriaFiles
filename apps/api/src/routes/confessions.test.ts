@@ -18,7 +18,6 @@ describe('Confessions & Moderation Lifecycle Integration Tests', () => {
         .values({
           emailHash,
           handle: `Test${role === 'mod' ? 'Mod' : 'User'}${Math.floor(Math.random() * 1000)}`,
-          avatarSeed: Math.floor(Math.random() * 10000),
           role,
         })
         .returning();

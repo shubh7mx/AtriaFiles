@@ -110,7 +110,7 @@ dmRouter.get('/requests', async (c) => {
       createdAt: dmRequests.createdAt,
       fromUserId: dmRequests.fromUserId,
       fromUserHandle: users.handle,
-      fromUserAvatarSeed: users.avatarSeed,
+      fromUserAvatarConfig: users.avatarConfig,
       roomId: dmRequests.roomId,
     })
     .from(dmRequests)
@@ -121,7 +121,7 @@ dmRouter.get('/requests', async (c) => {
   const incomingDtos: DmRequestDto[] = incomingRows.map((r) => ({
     id: r.id,
     fromUserHandle: r.fromUserHandle,
-    fromUserAvatarSeed: r.fromUserAvatarSeed,
+    fromUserAvatarSeed: 0,
     status: r.status,
     createdAt: r.createdAt.toISOString(),
     contextSnippet: 'Someone initiated an anonymous direct chat request with you.',
@@ -162,7 +162,7 @@ dmRouter.get('/conversations', async (c) => {
       roomId: roomMembers.roomId,
       userId: roomMembers.userId,
       handle: users.handle,
-      avatarSeed: users.avatarSeed,
+      avatarConfig: users.avatarConfig,
     })
     .from(roomMembers)
     .innerJoin(users, eq(roomMembers.userId, users.id))
@@ -194,7 +194,7 @@ dmRouter.get('/conversations', async (c) => {
   const conversations: DmConversationDto[] = [];
 
   for (const r of myDmRooms) {
-    const other = otherMemberMap.get(r.roomId) || { handle: 'AnonymousStudent', avatarSeed: 0, userId: '' };
+    const other = otherMemberMap.get(r.roomId) || { handle: 'AnonymousStudent', avatarConfig: null, userId: '' };
     const isBlocked = blockedUserSet.has(other.userId);
 
     const [latestMsg] = await db
@@ -211,7 +211,7 @@ dmRouter.get('/conversations', async (c) => {
       roomId: r.roomId,
       roomSlug: r.roomSlug,
       otherUserHandle: other.handle,
-      otherUserAvatarSeed: other.avatarSeed,
+      otherUserAvatarSeed: 0,
       lastMessageSnippet: latestMsg ? latestMsg.body.slice(0, 60) : null,
       lastMessageAt: latestMsg ? latestMsg.createdAt.toISOString() : r.createdAt.toISOString(),
       unreadCount: 0,
@@ -443,8 +443,8 @@ dmRouter.post('/requests/:id/accept', async (c) => {
 
     // Add both users to room_members
     await tx.insert(roomMembers).values([
-      { roomId: createdRoom!.id, userId: req.fromUserId, role: 'member' },
-      { roomId: createdRoom!.id, userId: req.toUserId, role: 'member' },
+      { roomId: createdRoom!.id, userId: req.fromUserId },
+      { roomId: createdRoom!.id, userId: req.toUserId },
     ]);
 
     // Update dm_request status to accepted
