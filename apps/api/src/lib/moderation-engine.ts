@@ -198,10 +198,11 @@ export function evaluateTextModeration(
   }
 
   // -------------------------------------------------------------------------
-  // 5. URLs & External Links (Allowed only for accounts older than 24h)
+  // 5. URLs & External Links (Allow family-safe media/GIF links unconditionally)
   // -------------------------------------------------------------------------
+  const isMediaOrGifLink = /(giphy\.com|media\.giphy\.com|\.(gif|png|jpe?g|webp))/i.test(raw);
   const urlPattern = /(?:https?:\/\/|www\.)[^\s/$.?#].[^\s]*/i;
-  if (urlPattern.test(raw)) {
+  if (urlPattern.test(raw) && !isMediaOrGifLink) {
     let accountAgeHours = 0;
     if (context.userCreatedAt) {
       const createdDate = new Date(context.userCreatedAt).getTime();
