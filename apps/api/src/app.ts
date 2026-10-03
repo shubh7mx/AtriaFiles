@@ -25,6 +25,7 @@ import { roomRequestsRouter, adminRoomsRouter } from './routes/admin-rooms.js';
 import { dmRouter } from './routes/dm.js';
 import { notificationsRouter, dailyPromptRouter } from './routes/notifications.js';
 import { adminRouter } from './routes/admin-panel.js';
+import { grievanceRouter } from './routes/grievance.js';
 
 export function createApp() {
   const app = new Hono();
@@ -87,6 +88,7 @@ export function createApp() {
   app.route('/api/mod', modRouter);
   app.route('/api/mod', adminModRouter);
   app.route('/api/admin', adminRouter);
+  app.route('/api/reports', grievanceRouter);
 
   // Top-level 404 for unmatched /api routes
   app.notFound((c) => {

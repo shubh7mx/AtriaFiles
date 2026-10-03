@@ -38,7 +38,7 @@ async function enrichCollabPosts(
     .select({
       id: users.id,
       handle: users.handle,
-      avatarSeed: users.avatarSeed,
+      avatarConfig: users.avatarConfig,
     })
     .from(users)
     .where(inArray(users.id, authorIds));
@@ -64,7 +64,7 @@ async function enrichCollabPosts(
       collabId: collabMembers.collabId,
       userId: collabMembers.userId,
       handle: users.handle,
-      avatarSeed: users.avatarSeed,
+      avatarConfig: users.avatarConfig,
       joinedAt: collabMembers.joinedAt,
     })
     .from(collabMembers)
@@ -80,7 +80,7 @@ async function enrichCollabPosts(
     }
     membersMap.get(m.collabId)!.push({
       handle: m.handle,
-      avatarSeed: m.avatarSeed,
+      avatarSeed: 0,
       joinedAt: m.joinedAt.toISOString(),
     });
 
@@ -90,7 +90,7 @@ async function enrichCollabPosts(
   }
 
   return rawPosts.map((p) => {
-    const author = authorMap.get(p.authorId) || { handle: 'AnonymousStudent', avatarSeed: 0 };
+    const author = authorMap.get(p.authorId) || { handle: 'AnonymousStudent', avatarConfig: null };
     const slug = p.threadRoomId ? roomSlugMap.get(p.threadRoomId) || null : null;
     const isOwner = Boolean(currentUserId && p.authorId === currentUserId);
     const isMember = Boolean(currentUserId && (isOwner || userMembershipSet.has(`${p.id}:${currentUserId}`)));
@@ -108,7 +108,7 @@ async function enrichCollabPosts(
       isOwner,
       isMember,
       ownerHandle: author.handle,
-      ownerAvatarSeed: author.avatarSeed,
+      ownerAvatarSeed: 0,
       members: membersMap.get(p.id) || [],
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
@@ -183,11 +183,10 @@ collabRouter.post('/', requireAuth, async (c) => {
       })
       .returning();
 
-    // 2. Add creator to room_members as owner
+    // 2. Add creator to room_members
     await tx.insert(roomMembers).values({
       roomId: room!.id,
       userId: user.id,
-      role: 'owner',
     });
 
     // 3. Create collab post
@@ -359,7 +358,6 @@ collabRouter.post('/:id/join', requireAuth, async (c) => {
         .values({
           roomId: post.threadRoomId,
           userId: user.id,
-          role: 'member',
         })
         .onConflictDoNothing();
     }
