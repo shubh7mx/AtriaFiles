@@ -116,6 +116,10 @@ export const wsClientEventSchema = z.discriminatedUnion('type', [
     room: z.string(),
   }),
   z.object({
+    type: z.literal('typing_stop'),
+    room: z.string(),
+  }),
+  z.object({
     type: z.literal('ping'),
   }),
 ]);
@@ -135,6 +139,17 @@ export const wsServerEventSchema = z.discriminatedUnion('type', [
     type: z.literal('typing'),
     room: z.string(),
     handle: z.string(),
+  }),
+  z.object({
+    type: z.literal('typing_stop'),
+    room: z.string(),
+    handle: z.string(),
+  }),
+  z.object({
+    type: z.literal('typing_state'),
+    room: z.string(),
+    handles: z.array(z.string()).default([]),
+    count: z.number(),
   }),
   z.object({
     type: z.literal('presence'),

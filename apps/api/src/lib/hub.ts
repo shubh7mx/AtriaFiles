@@ -14,7 +14,9 @@ export interface PubSubHub {
   broadcast(roomSlug: string, event: WsServerEvent, filter?: (sub: HubSubscriber) => boolean): void;
   broadcastGlobal(event: WsServerEvent): void;
   getOnlineCount(roomSlug: string): number;
+  getTotalOnlineCount(): number;
   getAllOnlineCounts(): Record<string, number>;
+  setTyping(roomSlug: string, userHandle: string, isTyping: boolean): void;
 }
 
 /**
@@ -30,6 +32,13 @@ export class InMemoryHub implements PubSubHub {
 
   // all connected sockets: subscriberId -> HubSubscriber
   private allSubscribers = new Map<string, HubSubscriber>();
+
+  // roomSlug -> Map<userHandle, expiresAt>
+  private typingMap = new Map<string, Map<string, number>>();
+
+  // roomSlug -> last broadcast timestamp
+  private typingThrottle = new Map<string, number>();
+  private typingTimer = new Map<string, NodeJS.Timeout>();
 
   join(roomSlug: string, subscriber: HubSubscriber): void {
     if (!this.rooms.has(roomSlug)) {
@@ -55,9 +64,14 @@ export class InMemoryHub implements PubSubHub {
   leave(roomSlug: string, subscriberId: string): void {
     const room = this.rooms.get(roomSlug);
     if (room) {
+      const sub = room.get(subscriberId);
+      if (sub) {
+        this.setTyping(roomSlug, sub.userHandle, false);
+      }
       room.delete(subscriberId);
       if (room.size === 0) {
         this.rooms.delete(roomSlug);
+        this.typingMap.delete(roomSlug);
       } else {
         this.broadcast(roomSlug, {
           type: 'presence',
@@ -83,9 +97,14 @@ export class InMemoryHub implements PubSubHub {
       for (const roomSlug of roomsToLeave) {
         const room = this.rooms.get(roomSlug);
         if (room) {
+          const sub = room.get(subscriberId);
+          if (sub) {
+            this.setTyping(roomSlug, sub.userHandle, false);
+          }
           room.delete(subscriberId);
           if (room.size === 0) {
             this.rooms.delete(roomSlug);
+            this.typingMap.delete(roomSlug);
           } else {
             this.broadcast(roomSlug, {
               type: 'presence',
@@ -139,6 +158,66 @@ export class InMemoryHub implements PubSubHub {
       counts[slug] = map.size;
     }
     return counts;
+  }
+
+  setTyping(roomSlug: string, userHandle: string, isTyping: boolean): void {
+    if (!this.typingMap.has(roomSlug)) {
+      this.typingMap.set(roomSlug, new Map());
+    }
+    const typers = this.typingMap.get(roomSlug)!;
+
+    if (isTyping) {
+      typers.set(userHandle, Date.now() + 5000);
+    } else {
+      typers.delete(userHandle);
+    }
+
+    this.scheduleTypingBroadcast(roomSlug);
+  }
+
+  private scheduleTypingBroadcast(roomSlug: string): void {
+    const lastBroadcast = this.typingThrottle.get(roomSlug) || 0;
+    const now = Date.now();
+    const elapsed = now - lastBroadcast;
+
+    if (elapsed >= 1000) {
+      this.flushTypingState(roomSlug);
+    } else {
+      if (!this.typingTimer.has(roomSlug)) {
+        const timer = setTimeout(() => {
+          this.typingTimer.delete(roomSlug);
+          this.flushTypingState(roomSlug);
+        }, 1000 - elapsed);
+        this.typingTimer.set(roomSlug, timer);
+      }
+    }
+  }
+
+  private flushTypingState(roomSlug: string): void {
+    this.typingThrottle.set(roomSlug, Date.now());
+    const typers = this.typingMap.get(roomSlug);
+    if (!typers) return;
+
+    const now = Date.now();
+    // Purge expired typers
+    for (const [handle, expiresAt] of typers.entries()) {
+      if (expiresAt <= now) {
+        typers.delete(handle);
+      }
+    }
+
+    const activeHandles = Array.from(typers.keys());
+    const onlineCount = this.getOnlineCount(roomSlug);
+
+    // If more than 50 members online, send count only
+    const handlesToSend = onlineCount > 50 ? [] : activeHandles.slice(0, 3);
+
+    this.broadcast(roomSlug, {
+      type: 'typing_state',
+      room: roomSlug,
+      handles: handlesToSend,
+      count: activeHandles.length,
+    });
   }
 }
 

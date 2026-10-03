@@ -1,79 +1,131 @@
 import { db, pool } from './connection.js';
-import {
-  users,
-  rooms,
-  messages,
-  confessions,
-  collabPosts,
-  settings,
-} from './schema/index.js';
-import { hashEmail } from '../lib/crypto.js';
-import { generateDefaultAvatarConfig } from '../lib/avatar-engine.js';
-import { env } from '../config.js';
+import { rooms, settings } from './schema/index.js';
+import { DEFAULT_ROOM_CONFIGS } from '@atrifiles/shared';
 import { eq } from 'drizzle-orm';
 
-export async function seedDatabase(options: { closePool?: boolean } = { closePool: true }) {
-  console.log('[db:seed] Seeding database...');
+export interface SeedOptions {
+  closePool?: boolean;
+  forceOverwrite?: boolean;
+}
+
+export async function seedDatabase(options: SeedOptions = { closePool: true, forceOverwrite: false }) {
+  console.log('[db:seed] Seeding database structure...');
 
   try {
     // -----------------------------------------------------------------------
-    // 1. Mandatory Baseline Rooms
+    // 1. Four Mandatory Default Rooms (Pure Structure & Rules, No Fake Content)
     // -----------------------------------------------------------------------
-    const baselineRooms = [
+    const defaultRooms = [
       {
         slug: 'general',
         name: 'General Lounge',
-        description:
-          'Casual banter, campus vibes, and everyday student thoughts.',
+        description: 'Open campus chat for daily discussion, coursework questions, and campus life.',
+        rulesBlurb: '1. Strict student privacy.\n2. Zero harassment or faculty doxxing.\n3. Respect space boundaries.',
+        pinnedMessage: 'Welcome to General Lounge. Keep discussions respectful and follow campus safety rules.',
         type: 'chat' as const,
+        config: DEFAULT_ROOM_CONFIGS.general,
+        showCohortTags: true,
       },
       {
         slug: 'brutal',
         name: 'Brutal Feedback',
-        description:
-          'Unfiltered, constructive critique on courses, cafeteria, and campus life.',
+        description: 'Honest criticism of campus policies, facilities, and processes. Focus on systems, never individuals.',
+        rulesBlurb: '1. Talk about the course or process, not the person.\n2. Protected names are strictly blocked.\n3. Upvote existing topics instead of posting duplicates.',
+        pinnedMessage: 'Brutal Feedback is for improving campus processes and facilities. No attacks on individuals.',
         type: 'feedback' as const,
+        config: DEFAULT_ROOM_CONFIGS.brutal,
+        showCohortTags: false,
       },
       {
         slug: 'confessions',
-        name: 'Anonymous Confessions',
-        description:
-          'Moderator-reviewed anonymous thoughts and wholesome campus confessions.',
+        name: 'Confessions',
+        description: 'Unfiltered anonymous campus thoughts, secrets, and stories.',
+        rulesBlurb: '1. No names, phone numbers, or social handles.\n2. Submissions undergo random delayed publication.\n3. Self-harm mentions trigger counselor support.',
+        pinnedMessage: 'All submissions are verified and published with a random delay to preserve anonymity.',
         type: 'cards_confession' as const,
+        config: DEFAULT_ROOM_CONFIGS.confessions,
+        showCohortTags: false,
       },
       {
         slug: 'collab',
         name: 'Project Collab',
-        description:
-          'Find co-founders, hackathon teammates, and study partners.',
+        description: 'Find team members for hackathons, study groups, and student projects.',
+        rulesBlurb: '1. Clear project scope and required skills.\n2. Inactive projects expire after 30 days.\n3. Leaving opens spots for other students.',
+        pinnedMessage: 'Connect with teammates, form squads, and collaborate on student projects.',
         type: 'cards_collab' as const,
+        config: DEFAULT_ROOM_CONFIGS.collab,
+        showCohortTags: true,
       },
     ];
 
-    for (const r of baselineRooms) {
+    for (const r of defaultRooms) {
       const existing = await db
-        .select({ id: rooms.id })
+        .select({ id: rooms.id, config: rooms.config })
         .from(rooms)
         .where(eq(rooms.slug, r.slug))
         .limit(1);
 
       if (existing.length === 0) {
-        await db.insert(rooms).values(r);
-        console.log(`[db:seed] Created room: #${r.slug}`);
+        await db.insert(rooms).values({
+          slug: r.slug,
+          name: r.name,
+          description: r.description,
+          rulesBlurb: r.rulesBlurb,
+          pinnedMessage: r.pinnedMessage,
+          type: r.type,
+          config: r.config,
+          showCohortTags: r.showCohortTags,
+          isLocked: false,
+          isArchived: false,
+        });
+        console.log(`[db:seed] Created room: #${r.slug} (${r.name})`);
+      } else if (options.forceOverwrite) {
+        await db
+          .update(rooms)
+          .set({
+            name: r.name,
+            description: r.description,
+            rulesBlurb: r.rulesBlurb,
+            pinnedMessage: r.pinnedMessage,
+            type: r.type,
+            config: r.config,
+            showCohortTags: r.showCohortTags,
+            updatedAt: new Date(),
+          })
+          .where(eq(rooms.slug, r.slug));
+        console.log(`[db:seed] Updated room (forced): #${r.slug}`);
+      } else if (!existing[0]?.config) {
+        await db
+          .update(rooms)
+          .set({
+            config: r.config,
+            rulesBlurb: r.rulesBlurb,
+            pinnedMessage: r.pinnedMessage,
+          })
+          .where(eq(rooms.slug, r.slug));
+        console.log(`[db:seed] Synced missing config for: #${r.slug}`);
       }
     }
 
     // -----------------------------------------------------------------------
-    // 2. Global System Settings
+    // 2. Global Safety & Platform Settings
     // -----------------------------------------------------------------------
     const defaultSettings = [
       {
-        key: 'dm_unlock_days',
-        value: { daysRemaining: 3, unlocked: false },
+        key: 'terms_version',
+        value: { version: '1.0.0', effectiveDate: '2026-10-01' },
       },
       {
-        key: 'report_auto_hide_threshold',
-        value: { threshold: 3 },
+        key: 'privacy_version',
+        value: { version: '1.0.0', effectiveDate: '2026-10-01' },
+      },
+      {
+        key: 'emergency_lockdown',
+        value: { enabled: false },
+      },
+      {
+        key: 'raid_mode',
+        value: { enabled: false },
       },
       {
         key: 'daily_prompt',
@@ -90,138 +142,18 @@ export async function seedDatabase(options: { closePool?: boolean } = { closePoo
         .onConflictDoUpdate({ target: settings.key, set: { value: s.value } });
     }
     console.log('[db:seed] Synced global settings.');
-
-    // -----------------------------------------------------------------------
-    // 3. Development-Only Mock Seed (Explicitly guarded by SEED_DEMO=true)
-    // -----------------------------------------------------------------------
-    if (env.NODE_ENV === 'development' && process.env.SEED_DEMO === 'true') {
-      console.log('[db:seed] SEED_DEMO=true — seeding mock activity...');
-
-      // Seed 2 sample users
-      const email1 = 'student1@atria.edu';
-      const email2 = 'student2@atria.edu';
-
-      const emailHash1 = hashEmail(email1);
-      const emailHash2 = hashEmail(email2);
-
-      let user1 = (
-        await db
-          .select()
-          .from(users)
-          .where(eq(users.emailHash, emailHash1))
-          .limit(1)
-      )[0];
-      if (!user1) {
-        const [created] = await db
-          .insert(users)
-          .values({
-            emailHash: emailHash1,
-            handle: 'RedFox42',
-            avatarConfig: generateDefaultAvatarConfig(),
-            role: 'member',
-            isDemo: true,
-          })
-          .returning();
-        user1 = created;
-      }
-
-      let user2 = (
-        await db
-          .select()
-          .from(users)
-          .where(eq(users.emailHash, emailHash2))
-          .limit(1)
-      )[0];
-      if (!user2) {
-        const [created] = await db
-          .insert(users)
-          .values({
-            emailHash: emailHash2,
-            handle: 'SilentOtter19',
-            avatarConfig: generateDefaultAvatarConfig(),
-            role: 'member',
-            isDemo: true,
-          })
-          .returning();
-        user2 = created;
-      }
-
-      const genRoom = (
-        await db
-          .select()
-          .from(rooms)
-          .where(eq(rooms.slug, 'general'))
-          .limit(1)
-      )[0];
-
-      if (genRoom && user1 && user2) {
-        // Sample Messages
-        await db.insert(messages).values([
-          {
-            roomId: genRoom.id,
-            authorId: user1.id,
-            body: 'Welcome to AtriaFiles anonymous college network!',
-            status: 'visible',
-          },
-          {
-            roomId: genRoom.id,
-            authorId: user2.id,
-            body: 'Is the 2nd floor library open late for internals?',
-            status: 'visible',
-          },
-        ]);
-
-        // Sample Confessions
-        await db.insert(confessions).values([
-          {
-            authorId: user1.id,
-            body: 'To the student in 5th sem ISE with the orange beanie: your Spotify playlist is awesome!',
-            status: 'approved',
-            score: 48,
-            reactionCount: 48,
-            commentCount: 14,
-          },
-          {
-            authorId: user2.id,
-            body: 'Attended the wrong engineering math lecture section for 3 weeks before noticing.',
-            status: 'approved',
-            score: 86,
-            reactionCount: 86,
-            commentCount: 22,
-          },
-        ]);
-
-        // Sample Collab Post
-        await db.insert(collabPosts).values({
-          authorId: user1.id,
-          title: 'Smart Campus Shuttle Live Tracker',
-          description:
-            'Building a real-time GPS tracker app for Atria college shuttles using WebSockets and React. Looking for 1 frontend dev and 1 IoT hardware dev.',
-          tags: ['React', 'WebSockets', 'Hardware'],
-          spotsTotal: 4,
-          spotsTaken: 2,
-          status: 'open',
-        });
-
-        console.log('[db:seed] Seeded mock messages, confessions, and collabs.');
-      }
-    }
-
-    console.log('[db:seed] Database seeding complete.');
-  } catch (error) {
-    console.error('[db:seed] Seeding failed:', error);
-    process.exit(1);
+    console.log('[db:seed] Database structure seed complete. Zero fake content created.');
+  } catch (err) {
+    console.error('❌ [db:seed] Failed to seed database:', err);
+    throw err;
   } finally {
-    if (options.closePool !== false) {
+    if (options.closePool) {
       await pool.end();
     }
   }
 }
 
-// CLI runner
-if (
-  process.argv[1] &&
-  (process.argv[1].endsWith('seed.ts') || process.argv[1].endsWith('seed.js'))
-) {
-  seedDatabase();
+if (process.argv[1]?.endsWith('seed.ts') || process.argv[1]?.endsWith('seed.js')) {
+  const force = process.argv.includes('--force');
+  seedDatabase({ closePool: true, forceOverwrite: force }).then(() => process.exit(0));
 }

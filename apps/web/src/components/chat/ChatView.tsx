@@ -542,10 +542,13 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
   const {
     messages,
     isConnected,
+    typingState,
     sendMessage,
     retryMessage,
     toggleReaction,
     setMessages,
+    emitTyping,
+    emitTypingStop,
   } = useRoomSocket({ roomSlug: currentSlug });
 
   // Fetch initial room message history via REST
@@ -629,7 +632,15 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
   };
 
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInputText(e.target.value);
+    const val = e.target.value;
+    setInputText(val);
+
+    if (val.trim()) {
+      emitTyping();
+    } else {
+      emitTypingStop();
+    }
+
     // Auto-grow textarea up to 5 lines (~120px)
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -854,14 +865,39 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
           4. Precision Composer Pill with :focus-within Ring & Glow
          ------------------------------------------------------------------- */}
       {isRoomLocked ? (
-        <div className="p-3.5 border-t border-white/10 bg-[#0D0D12] text-center text-xs text-[#8E8E9A] font-mono">
+        <div className="p-3.5 border-t border-white/10 bg-[#0D0D12] text-center text-xs text-[#8E8E9A] font-sans">
           🔒 Only administrators and campus moderators can post in {roomDisplayName}.
         </div>
       ) : (
-        <div
-          style={{ paddingBottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : undefined }}
-          className="p-3 border-t border-white/10 bg-[#07070A]/95 backdrop-blur-md transition-all duration-100 shrink-0 relative"
-        >
+        <>
+          {/* Reserved 20px Typing Row (Zero Layout Shift) */}
+          <div
+            className="h-5 flex items-center px-4 text-xs font-sans text-[#8E8E9A] shrink-0 select-none overflow-hidden"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {typingState.count > 0 && (
+              <div className="flex items-center gap-1.5 animate-in fade-in duration-120">
+                <span className="flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#E5202F] animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#E5202F] animate-pulse [animation-delay:150ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#E5202F] animate-pulse [animation-delay:300ms]" />
+                </span>
+                <span className="text-[11px] text-[#ECECF1]/80">
+                  {typingState.count === 1
+                    ? `${typingState.handles[0] || 'Someone'} is typing...`
+                    : typingState.count === 2
+                    ? `${typingState.handles[0]} and ${typingState.handles[1]} are typing...`
+                    : 'Several people are typing...'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div
+            style={{ paddingBottom: viewportBottomOffset > 0 ? `${viewportBottomOffset}px` : undefined }}
+            className="p-3 border-t border-white/10 bg-[#07070A]/95 backdrop-blur-md transition-all duration-100 shrink-0 relative"
+          >
           {/* Quick Emoji Menu Overlay */}
           {isEmojiMenuOpen && (
             <div className="absolute bottom-16 left-4 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0D0D12] border border-white/20 shadow-2xl animate-in zoom-in-95 duration-100">
@@ -901,6 +937,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
               rows={1}
               value={inputText}
               onChange={handleTextareaChange}
+              onBlur={() => emitTypingStop()}
               onKeyDown={handleKeyDown}
               placeholder={`Message ${roomDisplayName}...`}
               maxLength={1000}
@@ -930,6 +967,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
             </button>
           </div>
         </div>
+      </>
       )}
 
       {/* -------------------------------------------------------------------

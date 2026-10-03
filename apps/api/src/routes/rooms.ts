@@ -17,6 +17,7 @@ import {
   users,
   reactions,
   roomReads,
+  notifications,
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { hub, moderateText } from '../lib/hub.js';
@@ -466,6 +467,23 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
     return c.json({ ok: false, error: 'This room is locked or archived' }, 403);
   }
 
+  // Link policy check
+  const roomConfig = (room.config || {}) as any;
+  const linkPolicy = roomConfig.linkPolicy || 'min_age_24h';
+  const containsLink = /(https?:\/\/|www\.)[^\s]+/i.test(parsed.data.body);
+
+  if (containsLink) {
+    if (linkPolicy === 'disallow') {
+      return c.json({ ok: false, error: 'Links are not permitted in this room' }, 400);
+    }
+    if (linkPolicy === 'min_age_24h') {
+      const accountAgeHours = (Date.now() - currentUser.createdAt.getTime()) / (1000 * 60 * 60);
+      if (accountAgeHours < 24) {
+        return c.json({ ok: false, error: 'Accounts under 24 hours old cannot post links' }, 403);
+      }
+    }
+  }
+
   // Moderate text
   const modResult = await moderateText(parsed.data.body);
   if (!modResult.allowed) {
@@ -517,6 +535,32 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
     })
     .returning();
 
+  // Parse @mentions and notify mentioned users
+  const mentionMatches = parsed.data.body.match(/@([a-zA-Z0-9_]{3,32})/g);
+  if (mentionMatches && mentionMatches.length > 0) {
+    const mentionedHandles = Array.from(new Set(mentionMatches.map((m: string) => m.slice(1))));
+    const mentionedUsers = await db
+      .select({ id: users.id, handle: users.handle })
+      .from(users)
+      .where(inArray(users.handle, mentionedHandles));
+
+    for (const mu of mentionedUsers) {
+      if (mu.id !== currentUser.id) {
+        await db.insert(notifications).values({
+          userId: mu.id,
+          type: 'mention',
+          payload: {
+            roomId: room.id,
+            roomSlug: room.slug,
+            messageId: created!.id.toString(),
+            authorHandle: currentUser.handle,
+            snippet: parsed.data.body.slice(0, 100),
+          },
+        });
+      }
+    }
+  }
+
   const [dto] = await enrichMessages(
     [
       {
@@ -548,6 +592,104 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
     tempId: parsed.data.tempId,
     clientMsgId,
   });
+});
+
+/**
+ * PATCH /api/rooms/:slug/messages/:id
+ * Edit message within 5-minute window with re-moderation filter.
+ */
+roomsRouter.patch('/:slug/messages/:id', requireAuth, async (c) => {
+  const slug = c.req.param('slug');
+  const messageId = BigInt(c.req.param('id'));
+  const currentUser = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+
+  if (!body.body || typeof body.body !== 'string' || !body.body.trim()) {
+    return c.json({ ok: false, error: 'Message body cannot be empty' }, 400);
+  }
+
+  const [msg] = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
+  if (!msg) {
+    return c.json({ ok: false, error: 'Message not found' }, 404);
+  }
+
+  const isMod = ['mod', 'admin'].includes(currentUser.role);
+  if (msg.authorId !== currentUser.id && !isMod) {
+    return c.json({ ok: false, error: 'Forbidden: You can only edit your own messages' }, 403);
+  }
+
+  // Check 5-minute edit window
+  const elapsedMinutes = (Date.now() - msg.createdAt.getTime()) / (1000 * 60);
+  if (elapsedMinutes > 5 && !isMod) {
+    return c.json({ ok: false, error: 'Messages can only be edited within 5 minutes of posting' }, 400);
+  }
+
+  // Re-run moderation filter
+  const modResult = await moderateText(body.body);
+  if (!modResult.allowed) {
+    return c.json({ ok: false, error: modResult.reason || 'Edited message violates guidelines' }, 400);
+  }
+
+  const [updated] = await db
+    .update(messages)
+    .set({
+      body: body.body.trim(),
+    })
+    .where(eq(messages.id, messageId))
+    .returning();
+
+  // Broadcast edit to room
+  hub.broadcast(slug, {
+    type: 'message_edit',
+    messageId: messageId.toString(),
+    body: updated!.body,
+  } as any);
+
+  return c.json({
+    ok: true,
+    message: {
+      id: updated!.id.toString(),
+      body: updated!.body,
+      status: updated!.status,
+      edited: true,
+    },
+  });
+});
+
+/**
+ * DELETE /api/rooms/:slug/messages/:id
+ * Delete own message anytime (soft delete as deleted status).
+ */
+roomsRouter.delete('/:slug/messages/:id', requireAuth, async (c) => {
+  const slug = c.req.param('slug');
+  const messageId = BigInt(c.req.param('id'));
+  const currentUser = c.get('user')!;
+
+  const [msg] = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
+  if (!msg) {
+    return c.json({ ok: false, error: 'Message not found' }, 404);
+  }
+
+  const isMod = ['mod', 'admin'].includes(currentUser.role);
+  if (msg.authorId !== currentUser.id && !isMod) {
+    return c.json({ ok: false, error: 'Forbidden: You can only delete your own messages' }, 403);
+  }
+
+  await db
+    .update(messages)
+    .set({
+      status: 'deleted',
+      body: '[Message deleted]',
+    })
+    .where(eq(messages.id, messageId));
+
+  // Broadcast deletion to room
+  hub.broadcast(slug, {
+    type: 'message_delete',
+    messageId: messageId.toString(),
+  } as any);
+
+  return c.json({ ok: true, message: 'Message deleted' });
 });
 
 /**

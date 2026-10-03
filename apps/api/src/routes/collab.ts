@@ -14,6 +14,7 @@ import {
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { moderateText } from '../lib/hub.js';
+import { awardKarmaEvent } from '../lib/karma-engine.js';
 import { eq, and, desc, sql, inArray } from 'drizzle-orm';
 import crypto from 'crypto';
 
@@ -123,6 +124,13 @@ async function enrichCollabPosts(
  */
 collabRouter.post('/', requireAuth, async (c) => {
   const user = c.get('user')!;
+
+  // Account age >= 24h check
+  const accountAgeHours = (Date.now() - user.createdAt.getTime()) / (1000 * 60 * 60);
+  if (accountAgeHours < 24) {
+    return c.json({ ok: false, error: 'Accounts must be at least 24 hours old to create collaboration projects' }, 403);
+  }
+
   const body = await c.req.json().catch(() => ({}));
 
   const parsed = createCollabPostSchema.safeParse(body);
@@ -508,6 +516,66 @@ collabRouter.post('/:id/close', requireAuth, async (c) => {
   return c.json({
     ok: true,
     message: 'Project is now closed.',
+    post: dto,
+  });
+});
+
+/**
+ * POST /api/collab/:id/complete
+ * Marks project completed and awards karma if >= 2 members.
+ */
+collabRouter.post('/:id/complete', requireAuth, async (c) => {
+  const collabId = c.req.param('id');
+  const user = c.get('user')!;
+
+  const [post] = await db
+    .select()
+    .from(collabPosts)
+    .where(eq(collabPosts.id, collabId))
+    .limit(1);
+
+  if (!post) {
+    return c.json({ ok: false, error: 'Collab post not found' }, 404);
+  }
+
+  const isOwner = post.authorId === user.id;
+  const isMod = ['mod', 'admin'].includes(user.role);
+  if (!isOwner && !isMod) {
+    return c.json({ ok: false, error: 'Only the project owner or moderators can mark this project completed.' }, 403);
+  }
+
+  const members = await db
+    .select({ userId: collabMembers.userId })
+    .from(collabMembers)
+    .where(eq(collabMembers.collabId, collabId));
+
+  const [updated] = await db
+    .update(collabPosts)
+    .set({
+      status: 'closed',
+      updatedAt: new Date(),
+    })
+    .where(eq(collabPosts.id, collabId))
+    .returning();
+
+  // Award completion karma to members if project had at least 2 members
+  if (members.length >= 2) {
+    for (const m of members) {
+      await awardKarmaEvent({
+        userId: m.userId,
+        sourceType: 'collab_complete',
+        sourceId: `collab_complete_${collabId}`,
+        delta: 10,
+        reason: `Completed collaboration project: ${post.title.slice(0, 30)}`,
+      });
+    }
+  }
+
+  const [dto] = await enrichCollabPosts([updated!], user.id);
+
+  return c.json({
+    ok: true,
+    message: 'Project marked as completed.',
     post: dto,
   });
 });

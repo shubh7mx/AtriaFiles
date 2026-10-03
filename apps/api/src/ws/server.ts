@@ -28,6 +28,7 @@ interface AuthenticatedUser {
 
 // Connection tracking map: userId -> count (Max 10 per user)
 const userConnectionCounts = new Map<string, number>();
+const userTypingThrottle = new Map<string, number>(); // "userId:room" -> lastTime
 const MAX_CONNECTIONS_PER_USER = 10;
 const MAX_WS_MESSAGE_SIZE = 32 * 1024; // 32KB payload cap
 
@@ -256,8 +257,31 @@ export function setupWebSocketServer(server: HttpServerLike) {
           return;
         }
 
-        // 4. SEND MESSAGE (Client Idempotency + Duplicate suppression)
+        // 4. TYPING / TYPING_STOP EVENT (Rate-limited, never persisted)
+        if (event.type === 'typing' || event.type === 'typing_stop') {
+          if (user.status === 'banned' || user.status === 'shadow_banned') return;
+          if (!joinedRooms.has(event.room)) return;
+
+          const isTyping = event.type === 'typing';
+
+          if (isTyping) {
+            const typingKey = `${user.id}:${event.room}`;
+            const lastTime = userTypingThrottle.get(typingKey) || 0;
+            const now = Date.now();
+            if (now - lastTime < 2000) {
+              // Rate limited to 1 per 2s (excess dropped silently)
+              return;
+            }
+            userTypingThrottle.set(typingKey, now);
+          }
+
+          hub.setTyping(event.room, user.handle, isTyping);
+          return;
+        }
+
+        // 5. SEND MESSAGE (Client Idempotency + Duplicate suppression)
         if (event.type === 'send') {
+          hub.setTyping(event.room, user.handle, false);
           const clientMsgId = event.clientMsgId || event.tempId;
 
           const [room] = await db

@@ -317,16 +317,38 @@ confessionsRouter.get('/:id', async (c) => {
     }
   }
 
+  // Build stable per-post anonymous alias map
+  const isMod = Boolean(currentUser && ['mod', 'admin'].includes(currentUser.role));
+  const aliasMap = new Map<string, string>(); // userId -> "Anon 1"
+  let anonCounter = 1;
+
+  for (const cm of rawComments) {
+    if (!aliasMap.has(cm.authorId)) {
+      if (cm.authorId === confession.authorId) {
+        aliasMap.set(cm.authorId, 'Author');
+      } else {
+        aliasMap.set(cm.authorId, `Anon ${anonCounter++}`);
+      }
+    }
+  }
+
   // Build tree: top-level comments and 1-level nested replies
   const topLevel: CommentDto[] = [];
   const replyMap = new Map<string, CommentDto[]>();
 
   for (const cm of rawComments) {
+    const isAuthorSelf = Boolean(currentUser && cm.authorId === currentUser.id && cm.authorId === confession.authorId);
+    const displayedHandle = isMod
+      ? `${aliasMap.get(cm.authorId)} (@${cm.authorHandle})`
+      : isAuthorSelf
+      ? 'Author'
+      : aliasMap.get(cm.authorId) || 'Anonymous';
+
     const dto: CommentDto = {
       id: cm.id,
       confessionId: cm.confessionId,
       parentId: cm.parentId,
-      authorHandle: cm.authorHandle,
+      authorHandle: displayedHandle,
       authorAvatarSeed: 0,
       body: cm.body,
       status: cm.status,
@@ -356,6 +378,34 @@ confessionsRouter.get('/:id', async (c) => {
   };
 
   return c.json({ ok: true, confession: detail });
+});
+
+/**
+ * DELETE /api/confessions/:id
+ * Author retraction / deletion anytime.
+ */
+confessionsRouter.delete('/:id', requireAuth, async (c) => {
+  const id = c.req.param('id');
+  const currentUser = c.get('user')!;
+
+  const [confession] = await db
+    .select()
+    .from(confessions)
+    .where(eq(confessions.id, id))
+    .limit(1);
+
+  if (!confession) {
+    return c.json({ ok: false, error: 'Confession not found' }, 404);
+  }
+
+  const isAuthor = currentUser.id === confession.authorId;
+  const isMod = ['mod', 'admin'].includes(currentUser.role);
+  if (!isAuthor && !isMod) {
+    return c.json({ ok: false, error: 'Forbidden: You can only retract your own confession' }, 403);
+  }
+
+  await db.delete(confessions).where(eq(confessions.id, id));
+  return c.json({ ok: true, message: 'Confession retracted successfully' });
 });
 
 /**

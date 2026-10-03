@@ -321,12 +321,15 @@ async function auditPage(page: Page, route: (typeof ROUTES)[0], vp: (typeof VIEW
       .analyze();
 
     const criticalViolations = axeResults.violations.filter((v) => v.impact === 'critical');
+    if (criticalViolations.length > 0) {
+      console.log(`[Axe Violation] on ${routeName} ${vpName}:`, criticalViolations.map((v) => `${v.id}: ${v.description} (${v.nodes.map((n) => n.target).join(', ')})`));
+    }
     auditResults.push({
       route: routeName,
       viewport: vpName,
       assertion: 'F_A11Y_CRITICAL',
       passed: criticalViolations.length === 0,
-      details: `${criticalViolations.length} critical a11y violations`,
+      details: `${criticalViolations.length} critical a11y violations: ${criticalViolations.map((v) => v.id).join(', ')}`,
     });
   } catch (err) {
     // Ignore axe evaluation issues on empty templates

@@ -19,9 +19,14 @@ describe('Collab Board & Private Thread Lifecycle Integration Tests', () => {
           emailHash,
           handle: `CollabUser${Math.floor(Math.random() * 10000)}`,
           role,
+          createdAt: new Date(Date.now() - 48 * 60 * 60 * 1000),
         })
         .returning();
       u = created!;
+    } else {
+      const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      await db.update(users).set({ createdAt: twoDaysAgo }).where(eq(users.id, u.id));
+      u.createdAt = twoDaysAgo;
     }
 
     const { rawToken, tokenHash } = generateSessionToken();

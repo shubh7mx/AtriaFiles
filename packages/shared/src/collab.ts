@@ -16,7 +16,7 @@ export const createCollabPostSchema = z.object({
       z
         .string()
         .trim()
-        .regex(/^[a-zA-Z0-9_-]+$/, 'Tags can only contain letters, numbers, and dashes')
+        .regex(/^[a-zA-Z0-9_.-]+$/, 'Tags can only contain letters, numbers, dots, and dashes')
         .max(24, 'Tag length max 24 chars'),
     )
     .max(5, 'Maximum 5 tags allowed')

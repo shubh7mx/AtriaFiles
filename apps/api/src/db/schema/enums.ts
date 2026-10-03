@@ -22,6 +22,14 @@ export const userStatusEnum = pgEnum('user_status', [
   'banned',
 ]);
 
+export const feedbackStatusEnum = pgEnum('feedback_status', [
+  'open',
+  'seen',
+  'in_progress',
+  'resolved',
+  'wont_fix',
+]);
+
 export const roomTypeEnum = pgEnum('room_type', [
   'chat',
   'cards_confession',

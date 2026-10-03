@@ -27,6 +27,7 @@ import {
   commentStatusEnum,
   reactionTargetTypeEnum,
   collabStatusEnum,
+  feedbackStatusEnum,
   reportReasonEnum,
   reportStatusEnum,
   roomRequestStatusEnum,
@@ -354,11 +355,14 @@ export const rooms = pgTable(
     slug: varchar('slug', { length: 64 }).notNull(),
     name: varchar('name', { length: 80 }).notNull(),
     description: text('description').notNull().default(''),
+    rulesBlurb: text('rules_blurb'),
+    pinnedMessage: text('pinned_message'),
     type: roomTypeEnum('type').notNull().default('chat'),
     isLocked: boolean('is_locked').notNull().default(false),
     isArchived: boolean('is_archived').notNull().default(false),
     allowedAffiliations: jsonb('allowed_affiliations').notNull().default(['student', 'alumni', 'mod', 'admin']),
     showCohortTags: boolean('show_cohort_tags').notNull().default(true),
+    config: jsonb('config'),
     createdBy: uuid('created_by').references(() => users.id, {
       onDelete: 'set null',
     }),
@@ -581,6 +585,85 @@ export const collabMembers = pgTable(
   (table) => [
     primaryKey({ columns: [table.collabId, table.userId] }),
     index('collab_members_user_id_idx').on(table.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 19b. Feedback Posts (Brutal Feedback Board)
+// ---------------------------------------------------------------------------
+export const feedbackPosts = pgTable(
+  'feedback_posts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    category: varchar('category', { length: 64 }).notNull(),
+    title: varchar('title', { length: 120 }).notNull(),
+    body: text('body').notNull(),
+    status: feedbackStatusEnum('status').notNull().default('open'),
+    officialNote: text('official_note'),
+    upvoteCount: integer('upvote_count').notNull().default(1),
+    commentCount: integer('comment_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('feedback_posts_category_idx').on(table.category),
+    index('feedback_posts_status_idx').on(table.status),
+    index('feedback_posts_created_at_idx').on(table.createdAt.desc()),
+    index('feedback_posts_upvotes_idx').on(table.upvoteCount.desc()),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 19c. Feedback Votes (Upvote only: "Same here")
+// ---------------------------------------------------------------------------
+export const feedbackVotes = pgTable(
+  'feedback_votes',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => feedbackPosts.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.postId, table.userId] }),
+    index('feedback_votes_user_id_idx').on(table.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 19d. Feedback Comments
+// ---------------------------------------------------------------------------
+export const feedbackComments = pgTable(
+  'feedback_comments',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => feedbackPosts.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('feedback_comments_post_id_idx').on(table.postId),
+    index('feedback_comments_author_id_idx').on(table.authorId),
+    index('feedback_comments_created_at_idx').on(table.createdAt),
   ],
 );
 

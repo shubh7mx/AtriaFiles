@@ -185,9 +185,9 @@ export function evaluateTextModeration(
   }
 
   // -------------------------------------------------------------------------
-  // 4. Social media handles (@handle, insta / snap followed by name)
+  // 4. Social media handles (insta / snap / discord followed by handle or profile links)
   // -------------------------------------------------------------------------
-  const socialHandlePattern = /(?:@[\w_]{3,}|(?:insta(?:gram)?|snap(?:chat)?|tele(?:gram)?|ig|discord)[\s:=-]+[\w._]{3,}|(?:instagram\.com|snapchat\.com|wa\.me|t\.me|linkedin\.com)\/[\w._]+)/i;
+  const socialHandlePattern = /(?:(?:follow\s+me|my\s+handle|find\s+me)\s+@[\w._]{3,}|(?:insta(?:gram)?|snap(?:chat)?|tele(?:gram)?|ig|discord)[\s:=-]+[\w._]{3,}|(?:instagram\.com|snapchat\.com|wa\.me|t\.me|linkedin\.com)\/[\w._]+)/i;
   if (socialHandlePattern.test(raw)) {
     return {
       outcome: 'blocked',

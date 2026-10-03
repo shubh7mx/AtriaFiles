@@ -10,6 +10,9 @@ import {
   reactions,
   collabPosts,
   collabMembers,
+  feedbackPosts,
+  feedbackVotes,
+  feedbackComments,
   reports,
   modActions,
   roomRequests,
@@ -125,6 +128,37 @@ export const dmRequestsRelations = relations(dmRequests, ({ one }) => ({
 export const reportsRelations = relations(reports, ({ one }) => ({
   reporter: one(users, {
     fields: [reports.reporterId],
+    references: [users.id],
+  }),
+}));
+
+export const feedbackPostsRelations = relations(feedbackPosts, ({ one, many }) => ({
+  author: one(users, {
+    fields: [feedbackPosts.authorId],
+    references: [users.id],
+  }),
+  votes: many(feedbackVotes),
+  comments: many(feedbackComments),
+}));
+
+export const feedbackVotesRelations = relations(feedbackVotes, ({ one }) => ({
+  post: one(feedbackPosts, {
+    fields: [feedbackVotes.postId],
+    references: [feedbackPosts.id],
+  }),
+  user: one(users, {
+    fields: [feedbackVotes.userId],
+    references: [users.id],
+  }),
+}));
+
+export const feedbackCommentsRelations = relations(feedbackComments, ({ one }) => ({
+  post: one(feedbackPosts, {
+    fields: [feedbackComments.postId],
+    references: [feedbackPosts.id],
+  }),
+  author: one(users, {
+    fields: [feedbackComments.authorId],
     references: [users.id],
   }),
 }));
