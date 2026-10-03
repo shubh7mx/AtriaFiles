@@ -126,7 +126,16 @@ https://atriafiles.social {
         file_server
     }
 
-    # 6. Catch-All SPA Fallback Router with no-cache HTML headers
+    # Real 404 for any missing static file with an extension
+    @missing_static_file {
+        path *.png *.jpg *.jpeg *.gif *.webp *.svg *.ico *.json *.webmanifest *.js *.css *.woff *.woff2 *.ttf *.eot *.txt *.xml *.map
+        not file {path}
+    }
+    handle @missing_static_file {
+        respond "" 404
+    }
+
+    # 6. Catch-All SPA Fallback Router (Only for clean extension-less client routes)
     handle {
         root * /srv/web
 
@@ -244,7 +253,16 @@ https://beta.atriafiles.social {
         file_server
     }
 
-    # 6. Catch-All SPA Fallback Router with no-cache HTML headers
+    # Real 404 for any missing static file with an extension
+    @missing_static_file {
+        path *.png *.jpg *.jpeg *.gif *.webp *.svg *.ico *.json *.webmanifest *.js *.css *.woff *.woff2 *.ttf *.eot *.txt *.xml *.map
+        not file {path}
+    }
+    handle @missing_static_file {
+        respond "" 404
+    }
+
+    # 6. Catch-All SPA Fallback Router (Only for clean extension-less client routes)
     handle {
         root * /srv/web
 

@@ -31,6 +31,7 @@ import { voiceRouter } from './routes/voice.js';
 import { stagesRouter } from './routes/stages.js';
 import { pairsRouter } from './routes/pairs.js';
 import { mediaRouter } from './routes/media.js';
+import { clientLogRouter } from './routes/client-log.js';
 import { verifyDefaultRoomsHealth } from './lib/default-rooms.js';
 
 export function createApp() {
@@ -127,6 +128,7 @@ export function createApp() {
   app.route('/api/stages', stagesRouter);
   app.route('/api/pairs', pairsRouter);
   app.route('/api/media', mediaRouter);
+  app.route('/api/client-log', clientLogRouter);
 
   // Top-level 404 for unmatched /api routes
   app.notFound((c) => {

@@ -5,9 +5,10 @@ import { KNOWN_PUBLIC_ROUTES, KNOWN_AUTH_ROUTES } from '../packages/shared/src/r
  * Automated Deep-Link & SPA Routing Verification:
  * Validates against BASE_URL:
  * 1. Every defined application route returns HTTP 200 text/html with app root element.
- * 2. Unknown API routes (/api/unregistered_endpoint) return a JSON 404 (never HTML).
- * 3. Missing /assets/ files return a real 404 (not HTML).
- * 4. Blocked probe paths (/.env, /.git/config) return HTTP 404.
+ * 2. PWA manifest and favicon icons return HTTP 200 with image/png or image/x-icon.
+ * 3. Unknown API routes (/api/unregistered_endpoint) return a JSON 404 (never HTML).
+ * 4. Missing static files with extensions (/assets/missing.js, /missing.png) return a real 404 (not HTML).
+ * 5. Blocked probe paths (/.env, /.git/config) return HTTP 404.
  */
 
 const BASE_URL = (process.env.BASE_URL || 'https://beta.atriafiles.social').replace(/\/+$/, '');
@@ -24,6 +25,13 @@ const TEST_ROUTES = [
   '/u/Admin_FrostyLl',
   '/unknown-spa-deep-path',
   '/nested/random/path-to-test',
+];
+
+const STATIC_ICON_TARGETS = [
+  { path: '/pwa-192x192.png', expectedType: 'image/png' },
+  { path: '/pwa-512x512.png', expectedType: 'image/png' },
+  { path: '/apple-touch-icon.png', expectedType: 'image/png' },
+  { path: '/manifest.webmanifest', expectedType: 'application/manifest+json' },
 ];
 
 interface CheckResult {
@@ -70,7 +78,39 @@ for (const route of TEST_ROUTES) {
   }
 }
 
-// 2. Test Unknown API Path (Must return JSON 404, NOT HTML)
+// 2. Test Static PWA Icons & Manifest
+for (const icon of STATIC_ICON_TARGETS) {
+  try {
+    const url = `${BASE_URL}${icon.path}`;
+    const headerOut = execSync(`curl -s -k -I "${url}"`, { encoding: 'utf-8' });
+    const statusMatch = headerOut.match(/HTTP\/[12\.]+ (\d+)/);
+    const status = statusMatch && statusMatch[1] ? Number(statusMatch[1]) : 0;
+    const hasValidType = headerOut.toLowerCase().includes(icon.expectedType.toLowerCase()) || headerOut.toLowerCase().includes('image/');
+
+    const passed = status === 200 && hasValidType;
+    results.push({
+      target: icon.path,
+      expectedStatus: 200,
+      actualStatus: status,
+      contentType: icon.expectedType,
+      isHtml: false,
+      passed,
+      error: !passed ? `Status ${status}, Type mismatch` : undefined,
+    });
+  } catch (err: any) {
+    results.push({
+      target: icon.path,
+      expectedStatus: 200,
+      actualStatus: 500,
+      contentType: 'error',
+      isHtml: false,
+      passed: false,
+      error: err?.message,
+    });
+  }
+}
+
+// 3. Test Unknown API Path (Must return JSON 404, NOT HTML)
 try {
   const apiUrl = `${BASE_URL}/api/non_existent_endpoint_check`;
   const apiHeader = execSync(`curl -s -k -I "${apiUrl}"`, { encoding: 'utf-8' });
@@ -100,7 +140,7 @@ try {
   });
 }
 
-// 3. Test Missing Asset Path (Must return real 404, NOT HTML)
+// 4. Test Missing Static Asset Path (Must return real 404, NOT HTML)
 try {
   const assetUrl = `${BASE_URL}/assets/missing_chunk_xyz123.js`;
   const assetHeader = execSync(`curl -s -k -I "${assetUrl}"`, { encoding: 'utf-8' });
@@ -129,7 +169,7 @@ try {
   });
 }
 
-// 4. Test Blocked Probes (Must return 404)
+// 5. Test Blocked Probes (Must return 404)
 try {
   const envUrl = `${BASE_URL}/.env`;
   const envHeader = execSync(`curl -s -k -I "${envUrl}"`, { encoding: 'utf-8' });
@@ -174,5 +214,5 @@ if (failures.length > 0) {
   console.error(`❌ ${failures.length} deep-link checks failed!`);
   process.exit(1);
 } else {
-  console.log(`🎉 All ${results.length} deep-link routes verified successfully!`);
+  console.log(`🎉 All ${results.length} deep-link routes and static assets verified successfully!`);
 }

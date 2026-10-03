@@ -115,6 +115,10 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   { method: 'GET', path: '/api/media/gifs/trending', description: 'Get family-safe trending GIFs', authRequired: true },
   { method: 'GET', path: '/api/media/gifs/search', description: 'Search family-safe GIFs', authRequired: true },
 
+  // Client Log Telemetry
+  { method: 'POST', path: '/api/client-log', description: 'Ingest client error telemetry', authRequired: false },
+  { method: 'GET', path: '/api/client-log', description: 'Admin view client error telemetry', authRequired: true },
+
   // Daily Prompt
   { method: 'GET', path: '/api/daily-prompt/today', description: 'Get active daily prompt question', authRequired: true },
 

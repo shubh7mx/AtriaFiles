@@ -17,6 +17,7 @@ export const APP_ROUTES = {
   profile: (handle: string) => `/me?handle=${encodeURIComponent(handle)}`,
   settings: '/settings',
   admin: '/admin',
+  adminDiagnostics: '/admin/diagnostics',
   rules: '/rules',
   privacy: '/privacy',
   terms: '/terms',

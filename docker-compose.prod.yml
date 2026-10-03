@@ -117,6 +117,8 @@ services:
     ports:
       - "127.0.0.1:7880:7880"
       - "7881:7881"
+      - "5349:5349"
+      - "3478:3478/udp"
       - "50000-50100:50000-50100/udp"
     volumes:
       - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro

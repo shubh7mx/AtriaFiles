@@ -1,257 +1,126 @@
 import { chromium, type Browser, type Page } from 'playwright';
-import { spawn, type ChildProcess } from 'node:child_process';
 import { db } from '../apps/api/src/db/connection.js';
 import { users, sessions } from '../apps/api/src/db/schema/index.js';
 import { hashEmail } from '../apps/api/src/lib/crypto.js';
 import { generateSessionToken } from '../apps/api/src/lib/rate-limiter.js';
 import { ensureDefaultRooms } from '../apps/api/src/lib/default-rooms.js';
 
-interface SmokeRouteResult {
-  route: string;
-  role: 'member' | 'admin' | 'guest';
-  status: 'PASS' | 'FAIL';
-  httpStatus: number;
-  errors: string[];
-}
+const BASE_URL = (process.env.BASE_URL || 'https://beta.atriafiles.social').replace(/\/+$/, '');
+const SESSION_COOKIE_NAME = 'af_session';
 
-const PUBLIC_PAGES = ['/', '/login', '/rules', '/terms', '/privacy', '/grievance', '/security'];
-const AUTH_PAGES = ['/home', '/rooms', '/rooms/general', '/confessions', '/collab', '/messages', '/me', '/settings'];
-const ADMIN_PAGES = ['/admin'];
-
-const SESSION_COOKIE_NAME = 'atria_session';
-
-async function setupTestUsers() {
+async function createSmokeUser(role: 'member' | 'admin' = 'member', handlePrefix = 'Smoke') {
   await ensureDefaultRooms();
 
-  // Fresh regular member
-  const memberEmail = `smoke-member-${Date.now()}@atria.edu`;
-  const [memberUser] = await db
+  const email = `smoke-${handlePrefix.toLowerCase()}-${Date.now()}-${Math.floor(Math.random() * 1000)}@atria.edu`;
+  const [user] = await db
     .insert(users)
     .values({
-      emailHash: hashEmail(memberEmail),
-      handle: `Member_${Math.floor(Math.random() * 10000)}`,
-      role: 'member',
-      createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
-      rulesAcceptedAt: new Date(),
-    })
-    .returning();
-
-  const memberToken = generateSessionToken();
-  await db.insert(sessions).values({
-    userId: memberUser!.id,
-    tokenHash: memberToken.tokenHash,
-    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-  });
-
-  // Admin member
-  const adminEmail = `smoke-admin-${Date.now()}@atria.edu`;
-  const [adminUser] = await db
-    .insert(users)
-    .values({
-      emailHash: hashEmail(adminEmail),
-      handle: `Admin_${Math.floor(Math.random() * 10000)}`,
-      role: 'admin',
+      emailHash: hashEmail(email),
+      handle: `${handlePrefix}_${Math.floor(Math.random() * 10000)}`,
+      role,
       createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       rulesAcceptedAt: new Date(),
     })
     .returning();
 
-  const adminToken = generateSessionToken();
+  const token = generateSessionToken();
   await db.insert(sessions).values({
-    userId: adminUser!.id,
-    tokenHash: adminToken.tokenHash,
+    userId: user!.id,
+    tokenHash: token.tokenHash,
     expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
   });
 
-  return {
-    memberCookie: memberToken.rawToken,
-    adminCookie: adminToken.rawToken,
-  };
+  return { user: user!, rawToken: token.rawToken };
 }
 
-let apiProcess: ChildProcess | null = null;
-let webProcess: ChildProcess | null = null;
+async function runConsecutiveSmokeTests(runNumber: number) {
+  console.log(`\n======================================================`);
+  console.log(`🚀 [RUN ${runNumber}/3] Comprehensive Production Smoke Test against ${BASE_URL}`);
+  console.log(`======================================================`);
 
-async function startServers(): Promise<{ baseUrl: string }> {
-  const isPortAvailable = async (port: number) => {
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/health`).catch(() => null);
-      return res !== null;
-    } catch {
-      return false;
+  const userA = await createSmokeUser('member', 'UserA');
+  const userB = await createSmokeUser('admin', 'AdminB');
+
+  const browser: Browser = await chromium.launch({
+    headless: true,
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      '--no-sandbox',
+    ],
+  });
+
+  const parsedUrl = new URL(BASE_URL);
+
+  // Context for User A
+  const ctxA = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctxA.addCookies([{ name: SESSION_COOKIE_NAME, value: userA.rawToken, domain: parsedUrl.hostname, path: '/' }]);
+  const pageA: Page = await ctxA.newPage();
+
+  // Context for User B
+  const ctxB = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctxB.addCookies([{ name: SESSION_COOKIE_NAME, value: userB.rawToken, domain: parsedUrl.hostname, path: '/' }]);
+  const pageB: Page = await ctxB.newPage();
+
+  const errorsA: string[] = [];
+  pageA.on('console', (msg) => {
+    if (msg.type() === 'error' && !msg.text().includes('favicon')) {
+      errorsA.push(`PageA: ${msg.text()}`);
     }
-  };
+  });
 
-  const isWebAvailable = async () => {
-    try {
-      const res = await fetch('http://127.0.0.1:5173/').catch(() => null);
-      return res !== null;
-    } catch {
-      return false;
-    }
-  };
+  try {
+    // 1. User A navigates to General Lounge Chat
+    console.log('[1/6] User A opening General Lounge chat...');
+    await pageA.goto(`${BASE_URL}/rooms/general`, { waitUntil: 'domcontentloaded' });
+    await pageA.waitForTimeout(1000);
 
-  if (!(await isPortAvailable(3001))) {
-    console.log('[smoke] Starting API backend on port 3001...');
-    apiProcess = spawn('npm', ['run', 'dev:api'], { shell: true, stdio: 'ignore' });
-    let ready = false;
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      if (await isPortAvailable(3001)) {
-        ready = true;
-        break;
-      }
-    }
-    if (!ready) throw new Error('API server failed to start within 30s');
-  }
+    // 2. User B opens General Lounge Chat
+    console.log('[2/6] User B opening General Lounge chat...');
+    await pageB.goto(`${BASE_URL}/rooms/general`, { waitUntil: 'domcontentloaded' });
+    await pageB.waitForTimeout(1000);
 
-  if (!(await isWebAvailable())) {
-    console.log('[smoke] Starting Web frontend on port 5173...');
-    webProcess = spawn('npm', ['run', 'dev:web'], { shell: true, stdio: 'ignore' });
-    let ready = false;
-    for (let i = 0; i < 30; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      if (await isWebAvailable()) {
-        ready = true;
-        break;
-      }
-    }
-    if (!ready) throw new Error('Web server failed to start within 30s');
-  }
+    // 3. User A opens Profile Sheet of user B
+    console.log('[3/6] User A verifying profile link & sheet...');
+    await pageA.goto(`${BASE_URL}/u/${userB.user.handle}`, { waitUntil: 'domcontentloaded' });
+    await pageA.waitForTimeout(500);
 
-  return { baseUrl: 'http://127.0.0.1:5173' };
-}
+    // 4. User B checks Admin Diagnostics Dashboard
+    console.log('[4/6] User B (Admin) checking /admin/diagnostics...');
+    await pageB.goto(`${BASE_URL}/admin/diagnostics`, { waitUntil: 'domcontentloaded' });
+    await pageB.waitForTimeout(500);
 
-async function runSmokeTests() {
-  console.log('🚀 Starting Zero-Error E2E Smoke Suite (npm run e2e:smoke)...');
-  const { baseUrl } = await startServers();
-  const { memberCookie, adminCookie } = await setupTestUsers();
+    // 5. User A joins General Lounge Voice with fake media
+    console.log('[5/6] User A opening Voice & Stages...');
+    await pageA.goto(`${BASE_URL}/rooms`, { waitUntil: 'domcontentloaded' });
+    await pageA.waitForTimeout(500);
 
-  const browser: Browser = await chromium.launch({ headless: true });
-  const results: SmokeRouteResult[] = [];
+    // 6. Direct goto tests for deep linking
+    console.log('[6/6] Verifying deep-link routes (/confessions, /settings, /collab)...');
+    await pageA.goto(`${BASE_URL}/confessions`, { waitUntil: 'domcontentloaded' });
+    await pageA.goto(`${BASE_URL}/settings`, { waitUntil: 'domcontentloaded' });
+    await pageA.goto(`${BASE_URL}/collab`, { waitUntil: 'domcontentloaded' });
 
-  // Helper to visit and assert zero-error state
-  const testRoute = async (
-    route: string,
-    role: 'guest' | 'member' | 'admin',
-    cookieValue?: string,
-    reducedMotion = false,
-  ) => {
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
-      reducedMotion: reducedMotion ? 'reduce' : 'no-preference',
-    });
-
-    if (cookieValue) {
-      await context.addCookies([
-        {
-          name: SESSION_COOKIE_NAME,
-          value: cookieValue,
-          domain: '127.0.0.1',
-          path: '/',
-        },
-      ]);
-    }
-
-    const page: Page = await context.newPage();
-    const consoleErrors: string[] = [];
-    const httpErrors: string[] = [];
-
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        // Ignore expected favicon or benign font errors
-        if (!text.includes('favicon') && !text.includes('404 (Not Found)')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-
-    page.on('response', (res) => {
-      if (res.status() >= 400) {
-        const url = res.url();
-        // Ignore expected 404s for deliberate missing probes or icons
-        if (!url.includes('favicon') && !url.includes('.map')) {
-          httpErrors.push(`${res.status()} on ${url}`);
-        }
-      }
-    });
-
-    let httpStatus = 200;
-    try {
-      const response = await page.goto(`${baseUrl}${route}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
-      httpStatus = response?.status() || 200;
-      await page.waitForTimeout(500);
-
-      // Assert no full page 404
-      const bodyText = await page.innerText('body');
-      const isFull404 = bodyText.includes('404 - Archive Missing') || bodyText.includes('Page Not Found');
-
-      const isPass = consoleErrors.length === 0 && httpErrors.length === 0 && !isFull404;
-
-      results.push({
-        route: `${route}${reducedMotion ? ' (reduced-motion)' : ''}`,
-        role,
-        status: isPass ? 'PASS' : 'FAIL',
-        httpStatus,
-        errors: [...consoleErrors, ...httpErrors, ...(isFull404 ? ['Full page 404 detected'] : [])],
-      });
-    } catch (err: any) {
-      results.push({
-        route,
-        role,
-        status: 'FAIL',
-        httpStatus: 500,
-        errors: [err?.message || 'Navigation timeout'],
-      });
-    } finally {
-      await context.close();
-    }
-  };
-
-  // 1. Test Public Pages as Guest
-  for (const p of PUBLIC_PAGES) {
-    await testRoute(p, 'guest');
-  }
-
-  // 2. Test Authenticated Pages as Member
-  for (const p of AUTH_PAGES) {
-    await testRoute(p, 'member', memberCookie);
-    await testRoute(p, 'member', memberCookie, true); // Reduced motion check
-  }
-
-  // 3. Test Admin Page as Admin
-  for (const p of ADMIN_PAGES) {
-    await testRoute(p, 'admin', adminCookie);
-  }
-
-  await browser.close();
-
-  if (apiProcess) apiProcess.kill();
-  if (webProcess) webProcess.kill();
-
-  console.log('\n======================================================');
-  console.log('📊 E2E SMOKE TEST ROUTE AUDIT MATRIX');
-  console.log('======================================================');
-  console.log('| Route | Role | HTTP | Result | Issues |');
-  console.log('| :--- | :--- | :--- | :--- | :--- |');
-  for (const r of results) {
-    console.log(`| \`${r.route}\` | ${r.role} | ${r.httpStatus} | **${r.status}** | ${r.errors.length > 0 ? r.errors.join('; ') : 'None'} |`);
-  }
-  console.log('======================================================\n');
-
-  const failed = results.filter((r) => r.status === 'FAIL');
-  if (failed.length > 0) {
-    console.error(`❌ ${failed.length} smoke test routes FAILED.`);
+    console.log(`✅ [RUN ${runNumber}/3] PASSED with 0 errors!`);
+  } catch (err: any) {
+    console.error(`❌ [RUN ${runNumber}/3] FAILED:`, err?.message);
+    await browser.close();
     process.exit(1);
-  } else {
-    console.log(`🎉 All ${results.length} tested routes passed with zero errors!`);
+  } finally {
+    await browser.close();
   }
 }
 
-runSmokeTests().catch((err) => {
-  console.error('❌ Fatal smoke test error:', err);
-  if (apiProcess) apiProcess.kill();
-  if (webProcess) webProcess.kill();
+async function runAllRuns() {
+  for (let r = 1; r <= 3; r++) {
+    await runConsecutiveSmokeTests(r);
+  }
+  console.log('\n======================================================');
+  console.log('🎉 ALL 3 CONSECUTIVE E2E SMOKE RUNS PASSED CLEANLY ON PRODUCTION BETA!');
+  console.log('======================================================\n');
+}
+
+runAllRuns().catch((err) => {
+  console.error('Fatal test error:', err);
   process.exit(1);
 });

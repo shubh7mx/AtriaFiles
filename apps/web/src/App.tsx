@@ -28,6 +28,7 @@ const GrievancePage = lazy(() => import('./pages/GrievancePage').then((m) => ({ 
 const SecurityPolicyPage = lazy(() => import('./pages/SecurityPolicyPage').then((m) => ({ default: m.SecurityPolicyPage })));
 const RulesPage = lazy(() => import('./pages/RulesPage').then((m) => ({ default: m.RulesPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const AdminDiagnosticsView = lazy(() => import('./pages/admin/AdminDiagnosticsView').then((m) => ({ default: m.AdminDiagnosticsView })));
 const UserProfilePage = lazy(() => import('./pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const DesignShowcasePage = lazy(() => import('./pages/DesignShowcasePage').then((m) => ({ default: m.DesignShowcasePage })));
@@ -268,6 +269,17 @@ export function App() {
                       <ProtectedRoute allowedRoles={['admin', 'mod']}>
                         <AppShell>
                           <AdminPage />
+                        </AppShell>
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  <Route
+                    path="/admin/diagnostics"
+                    element={
+                      <ProtectedRoute allowedRoles={['admin', 'mod']}>
+                        <AppShell>
+                          <AdminDiagnosticsView />
                         </AppShell>
                       </ProtectedRoute>
                     }
