@@ -34,14 +34,19 @@ const envSchema = z
           .map((d) => d.trim().toLowerCase())
           .filter((d) => d.length > 0),
       ),
-    SMTP_HOST: z.string().default('localhost'),
+    SMTP_HOST: z.string().default('smtp.gmail.com'),
     SMTP_PORT: z
       .string()
-      .default('1025')
+      .default('587')
       .transform((val) => Number.parseInt(val, 10)),
+    SMTP_SECURE: z
+      .string()
+      .default('false')
+      .transform((val) => val === 'true' || val === '1'),
     SMTP_USER: z.string().optional().default(''),
     SMTP_PASS: z.string().optional().default(''),
-    SMTP_FROM: z.string().default('AtriaFiles <no-reply@atriafiles.local>'),
+    SMTP_FROM: z.string().default('AtriaFiles <no-reply@atriafiles.social>'),
+    SMTP_REPLY_TO: z.string().default('support@atriafiles.social'),
     CONTACT_EMAIL: z.string().default('contact@atriafiles.team'),
     NODE_ENV: z
       .enum(['development', 'test', 'production'])
@@ -62,14 +67,22 @@ const envSchema = z
         ) {
           return false;
         }
-        // Fail production startup if CONTACT_EMAIL is missing, ends in .edu or .edu.in, or uses allowed college domains
+        // Fail production startup if CONTACT_EMAIL, SMTP_FROM, or SMTP_REPLY_TO ends in .edu or .edu.in
         const lowerContact = (data.CONTACT_EMAIL || '').toLowerCase();
-        if (
-          !lowerContact ||
-          lowerContact.endsWith('.edu') ||
-          lowerContact.endsWith('.edu.in') ||
-          data.ALLOWED_EMAIL_DOMAINS.some((d) => lowerContact.endsWith(`@${d}`) || lowerContact.endsWith(`.${d}`))
-        ) {
+        const lowerFrom = (data.SMTP_FROM || '').toLowerCase();
+        const lowerReplyTo = (data.SMTP_REPLY_TO || '').toLowerCase();
+
+        const invalidEmail = (emailStr: string) =>
+          !emailStr ||
+          emailStr.endsWith('.edu') ||
+          emailStr.endsWith('.edu.in') ||
+          data.ALLOWED_EMAIL_DOMAINS.some((d) => emailStr.endsWith(`@${d}`) || emailStr.endsWith(`.${d}`) || emailStr.includes(`@${d}`));
+
+        if (invalidEmail(lowerContact) || invalidEmail(lowerFrom) || invalidEmail(lowerReplyTo)) {
+          return false;
+        }
+
+        if (!data.SMTP_USER || !data.SMTP_PASS) {
           return false;
         }
       }
@@ -77,7 +90,7 @@ const envSchema = z
     },
     {
       message:
-        'CRITICAL SECURITY / LEGAL ERROR: In production mode, CONTACT_EMAIL must be present, must NOT end in .edu or .edu.in, and must not match any allowed college domains. EMAIL_HMAC_SECRET and SESSION_SECRET must also be at least 32 characters.',
+        'CRITICAL SECURITY / LEGAL ERROR: In production mode, CONTACT_EMAIL, SMTP_FROM, and SMTP_REPLY_TO must be present, must NOT end in .edu or .edu.in, and must not match any allowed college domains. SMTP credentials, EMAIL_HMAC_SECRET, and SESSION_SECRET (>= 32 chars) are required.',
     },
   );
 

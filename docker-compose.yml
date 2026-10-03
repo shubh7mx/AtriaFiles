@@ -1,6 +1,5 @@
 # Local dev infrastructure for AtriaFiles.
-#   - db      : PostgreSQL 16 (data kept in the named volume `atrifiles_pgdata`)
-#   - mailpit : fake SMTP inbox so we can read OTP emails in the browser
+#   - db: PostgreSQL 16 (data kept in the named volume `atrifiles_pgdata`)
 # Start/stop with `npm run db:up` / `npm run db:down`.
 name: atrifiles
 
@@ -23,19 +22,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
-  mailpit:
-    image: axllent/mailpit:latest
-    container_name: atrifiles-mailpit
-    restart: unless-stopped
-    environment:
-      # Dev only: 127.0.0.1 binds the web UI/SMTP to localhost.
-      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
-      MP_WEB_BIND_ADDR: 0.0.0.0:8025
-      MP_MAX_MESSAGES: 500
-    ports:
-      - '1025:1025' # SMTP — what Nodemailer talks to
-      - '8025:8025' # Web UI — http://localhost:8025
 
 volumes:
   atrifiles_pgdata:

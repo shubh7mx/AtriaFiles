@@ -9,10 +9,14 @@ import {
   settings,
   inviteBatches,
   contentAppeals,
+  rooms,
+  facultyAllowlist,
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { requirePermission, requireFreshReAuth } from '../middlewares/admin-guard.js';
 import { generateInviteCode } from '../lib/invite-engine.js';
+import { hashEmail } from '../lib/crypto.js';
+import { sendGrievanceResolutionEmail } from '../lib/mailer.js';
 
 export const adminRouter = new Hono<AppEnv>();
 
@@ -40,7 +44,7 @@ function getClaim(key: string): ClaimLock | null {
 adminRouter.get('/overview', requireAuth, requirePermission('canReviewQueue'), async (c) => {
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-  const [[userCounts], [openReportCount], [pendingConfCount], [unclassifiedCount], [activeBatchesCount]] =
+  const [[userCounts], [openReportCount], [pendingConfCount], [unclassifiedCount], [activeBatchesCount], [grievancesCount]] =
     await Promise.all([
       db
         .select({
@@ -64,9 +68,12 @@ adminRouter.get('/overview', requireAuth, requirePermission('canReviewQueue'), a
         .select({ count: sql<number>`count(*)` })
         .from(inviteBatches)
         .where(and(isNull(inviteBatches.revokedAt), gte(inviteBatches.expiresAt, new Date()))),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(reports)
+        .where(and(eq(reports.targetType, 'grievance'), eq(reports.status, 'open'))),
     ]);
 
-  // Read Safety Switch settings
   const [lockdownSetting] = await db.select().from(settings).where(eq(settings.key, 'emergency_lockdown')).limit(1);
   const [raidSetting] = await db.select().from(settings).where(eq(settings.key, 'raid_mode')).limit(1);
 
@@ -79,6 +86,7 @@ adminRouter.get('/overview', requireAuth, requirePermission('canReviewQueue'), a
       pendingConfessions: Number(pendingConfCount?.count || 0),
       unclassifiedEmails: Number(unclassifiedCount?.count || 0),
       activeInviteBatches: Number(activeBatchesCount?.count || 0),
+      openGrievances: Number(grievancesCount?.count || 0),
     },
     safetySwitches: {
       isLockdown: Boolean((lockdownSetting?.value as any)?.enabled),
@@ -91,11 +99,11 @@ adminRouter.get('/overview', requireAuth, requirePermission('canReviewQueue'), a
 // 2. REVIEW QUEUE: Unified Inbox with Claim Locking
 // ---------------------------------------------------------------------------
 adminRouter.get('/queue/inbox', requireAuth, requirePermission('canReviewQueue'), async (c) => {
-  const [openReports, pendingConfessions, pendingAppeals, unclassifiedUsers] = await Promise.all([
+  const [openReports, pendingConfessions, pendingAppeals, unclassifiedUsers, grievances] = await Promise.all([
     db
       .select()
       .from(reports)
-      .where(eq(reports.status, 'open'))
+      .where(and(eq(reports.status, 'open'), sql`${reports.targetType} != 'grievance'`))
       .orderBy(desc(reports.createdAt))
       .limit(50),
     db
@@ -116,6 +124,12 @@ adminRouter.get('/queue/inbox', requireAuth, requirePermission('canReviewQueue')
       .where(eq(users.affiliation, 'pending'))
       .orderBy(desc(users.createdAt))
       .limit(30),
+    db
+      .select()
+      .from(reports)
+      .where(and(eq(reports.targetType, 'grievance'), eq(reports.status, 'open')))
+      .orderBy(desc(reports.createdAt))
+      .limit(30),
   ]);
 
   return c.json({
@@ -125,6 +139,7 @@ adminRouter.get('/queue/inbox', requireAuth, requirePermission('canReviewQueue')
       confessions: pendingConfessions.length,
       appeals: pendingAppeals.length,
       unclassified: unclassifiedUsers.length,
+      grievances: grievances.length,
     },
     reports: openReports.map((r) => ({
       ...r,
@@ -139,6 +154,17 @@ adminRouter.get('/queue/inbox', requireAuth, requirePermission('canReviewQueue')
       id: u.id,
       handle: u.handle,
       createdAt: u.createdAt.toISOString(),
+    })),
+    grievances: grievances.map((g) => ({
+      id: g.id,
+      targetId: g.targetId,
+      reason: g.reason,
+      note: g.note,
+      createdAt: g.createdAt.toISOString(),
+      ackDue: new Date(g.createdAt.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+      resolveDue: new Date(g.createdAt.getTime() + (g.note?.includes('URGENT') ? 24 : 360) * 60 * 60 * 1000).toISOString(),
+      isUrgent: Boolean(g.note?.includes('URGENT')),
+      claim: getClaim(`grievance:${g.id}`),
     })),
   });
 });
@@ -155,11 +181,14 @@ adminRouter.post('/queue/claim', requireAuth, requirePermission('canReviewQueue'
 
   const existing = getClaim(itemKey);
   if (existing && existing.modId !== user.id) {
-    return c.json({
-      ok: false,
-      error: `Item is already claimed by @${existing.modHandle}`,
-      claimedBy: existing.modHandle,
-    }, 409);
+    return c.json(
+      {
+        ok: false,
+        error: `Item is already claimed by @${existing.modHandle}`,
+        claimedBy: existing.modHandle,
+      },
+      409,
+    );
   }
 
   claimLocks.set(itemKey, {
@@ -172,7 +201,49 @@ adminRouter.post('/queue/claim', requireAuth, requirePermission('canReviewQueue'
 });
 
 // ---------------------------------------------------------------------------
-// 3. ONBOARDING & INVITE BATCHES (Admin Only)
+// 3. GRIEVANCES RESOLUTION & EMAIL DISPATCH
+// ---------------------------------------------------------------------------
+adminRouter.post('/grievances/:id/resolve', requireAuth, requirePermission('canReviewQueue'), async (c) => {
+  const user = c.get('user')!;
+  const ticketId = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  const { resolutionSummary } = body;
+
+  const [ticket] = await db.select().from(reports).where(eq(reports.id, ticketId)).limit(1);
+  if (!ticket) {
+    return c.json({ ok: false, error: 'Grievance ticket not found' }, 404);
+  }
+
+  await db
+    .update(reports)
+    .set({
+      status: 'actioned',
+    })
+    .where(eq(reports.id, ticketId));
+
+  // Extract reply email from note if present
+  const emailMatch = ticket.note?.match(/Reply:\s*([^\s\n]+)/i);
+  if (emailMatch && emailMatch[1]) {
+    await sendGrievanceResolutionEmail(
+      emailMatch[1],
+      ticketId,
+      resolutionSummary || 'Action has been taken in accordance with our community safety charter.',
+    );
+  }
+
+  await db.insert(modActions).values({
+    actorId: user.id,
+    action: 'resolve_grievance',
+    targetType: 'grievance',
+    targetId: ticketId,
+    note: resolutionSummary || 'Resolved by safety officer',
+  });
+
+  return c.json({ ok: true, message: 'Grievance resolved and notice dispatched.' });
+});
+
+// ---------------------------------------------------------------------------
+// 4. ONBOARDING, INVITE BATCHES & FACULTY HASH CSV IMPORT (Admin Only)
 // ---------------------------------------------------------------------------
 adminRouter.get('/onboarding/batches', requireAuth, requirePermission('canManageOnboarding'), async (c) => {
   const batches = await db.select().from(inviteBatches).orderBy(desc(inviteBatches.createdAt));
@@ -207,7 +278,6 @@ adminRouter.post('/onboarding/batches', requireAuth, requirePermission('canManag
     })
     .returning();
 
-  // Audit log
   await db.insert(modActions).values({
     actorId: user.id,
     action: 'create_invite_batch',
@@ -216,12 +286,89 @@ adminRouter.post('/onboarding/batches', requireAuth, requirePermission('canManag
     note: `Created invite batch "${label}" with code hash ${codeHash}`,
   });
 
-  // Return the raw plain code ONCE for copying
   return c.json({ ok: true, batch: created, plainCode: code });
 });
 
+adminRouter.post('/onboarding/faculty-import', requireAuth, requirePermission('canManageOnboarding'), requireFreshReAuth(), async (c) => {
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+  const { emails } = body;
+
+  if (!Array.isArray(emails) || emails.length === 0) {
+    return c.json({ ok: false, error: 'Please provide an array of email addresses' }, 400);
+  }
+
+  let importedCount = 0;
+  for (const raw of emails) {
+    if (typeof raw === 'string' && raw.includes('@')) {
+      const emailHash = hashEmail(raw.trim().toLowerCase());
+      await db
+        .insert(facultyAllowlist)
+        .values({
+          emailHash,
+          addedBy: user.id,
+          note: 'Imported via Admin CSV',
+        })
+        .onConflictDoNothing();
+      importedCount++;
+    }
+  }
+
+  await db.insert(modActions).values({
+    actorId: user.id,
+    action: 'import_faculty_hashes',
+    targetType: 'faculty_allowlist',
+    targetId: 'batch',
+    note: `Imported ${importedCount} faculty email hashes (raw addresses discarded immediately)`,
+  });
+
+  return c.json({ ok: true, importedCount });
+});
+
 // ---------------------------------------------------------------------------
-// 4. SENSITIVE ACTIONS (Bans, Role Changes, Lockdown) with Re-Auth Guard
+// 5. ROOMS CONFIG EDITOR & MANAGEMENT (Admin Only)
+// ---------------------------------------------------------------------------
+adminRouter.get('/rooms/configs', requireAuth, requirePermission('canManageRooms'), async (c) => {
+  const allRooms = await db.select().from(rooms).orderBy(rooms.name);
+  return c.json({ ok: true, rooms: allRooms });
+});
+
+adminRouter.put('/rooms/:slug/config', requireAuth, requirePermission('canManageRooms'), async (c) => {
+  const user = c.get('user')!;
+  const slug = c.req.param('slug');
+  const body = await c.req.json().catch(() => ({}));
+  const { config, rulesBlurb, pinnedMessage, isLocked, isArchived } = body;
+
+  const [updated] = await db
+    .update(rooms)
+    .set({
+      config,
+      rulesBlurb,
+      pinnedMessage,
+      isLocked: isLocked !== undefined ? isLocked : undefined,
+      isArchived: isArchived !== undefined ? isArchived : undefined,
+      updatedAt: new Date(),
+    })
+    .where(eq(rooms.slug, slug))
+    .returning();
+
+  if (!updated) {
+    return c.json({ ok: false, error: 'Room not found' }, 404);
+  }
+
+  await db.insert(modActions).values({
+    actorId: user.id,
+    action: 'update_room_config',
+    targetType: 'room',
+    targetId: updated.id,
+    note: `Updated room configuration for #${slug}`,
+  });
+
+  return c.json({ ok: true, room: updated });
+});
+
+// ---------------------------------------------------------------------------
+// 6. SENSITIVE ACTIONS (Lockdown, Raid Mode, Ban Consensus)
 // ---------------------------------------------------------------------------
 adminRouter.post('/action/lockdown', requireAuth, requirePermission('canToggleKillSwitches'), requireFreshReAuth(), async (c) => {
   const user = c.get('user')!;
@@ -251,4 +398,34 @@ adminRouter.post('/action/lockdown', requireAuth, requirePermission('canToggleKi
   });
 
   return c.json({ ok: true, isLockdown: enabled });
+});
+
+adminRouter.post('/action/raid-mode', requireAuth, requirePermission('canToggleKillSwitches'), requireFreshReAuth(), async (c) => {
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+  const enabled = Boolean(body.enabled);
+
+  await db
+    .insert(settings)
+    .values({
+      key: 'raid_mode',
+      value: { enabled, updatedBy: user.handle, updatedAt: new Date().toISOString() },
+    })
+    .onConflictDoUpdate({
+      target: settings.key,
+      set: {
+        value: { enabled, updatedBy: user.handle, updatedAt: new Date().toISOString() },
+        updatedAt: new Date(),
+      },
+    });
+
+  await db.insert(modActions).values({
+    actorId: user.id,
+    action: enabled ? 'enable_raid_mode' : 'disable_raid_mode',
+    targetType: 'system',
+    targetId: 'raid_mode',
+    note: `Raid mode ${enabled ? 'ACTIVATED' : 'DEACTIVATED'} by @${user.handle}`,
+  });
+
+  return c.json({ ok: true, isRaidMode: enabled });
 });

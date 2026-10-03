@@ -3,8 +3,14 @@ import { getRequestListener } from '@hono/node-server';
 import { createApp } from './app.js';
 import { env } from './config.js';
 import { setupWebSocketServer } from './ws/server.js';
+import { verifyMailerTransport } from './lib/mailer.js';
 
 const app = createApp();
+
+// Verify SMTP transport on startup
+verifyMailerTransport().catch((err) => {
+  console.error('[api] Mailer transport check error:', err);
+});
 
 // Create raw Node.js HTTP server with Hono request listener
 const requestListener = getRequestListener(app.fetch);

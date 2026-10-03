@@ -3,13 +3,46 @@ import { env } from '../config.js';
 
 let transporterInstance: Transporter | null = null;
 
+// In-memory test email queue for test mode / Playwright
+export interface TestSentMail {
+  to: string;
+  subject: string;
+  text?: string | undefined;
+  html?: string | undefined;
+  sentAt: number;
+}
+export const testSentMails: TestSentMail[] = [];
+
+/**
+ * Returns the singleton Nodemailer transporter.
+ * Uses pooled connections with 10s connection timeout.
+ * In test mode, uses jsonTransport so tests can inspect dispatched messages.
+ * Throws a loud fatal error if jsonTransport is attempted in production.
+ */
 export function getMailer(): Transporter {
   if (!transporterInstance) {
-    const isGmail = env.SMTP_HOST.includes('gmail.com');
+    if (env.NODE_ENV === 'test') {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('SECURITY FATAL: jsonTransport is strictly prohibited in production mode.');
+      }
+      transporterInstance = nodemailer.createTransport({
+        jsonTransport: true,
+      });
+      return transporterInstance;
+    }
+
+    const isSecure = env.SMTP_SECURE || env.SMTP_PORT === 465;
+
     transporterInstance = nodemailer.createTransport({
+      pool: true,
+      maxConnections: 5,
+      maxMessages: 100,
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
-      secure: env.SMTP_PORT === 465,
+      secure: isSecure,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth:
         env.SMTP_USER && env.SMTP_PASS
           ? {
@@ -18,7 +51,7 @@ export function getMailer(): Transporter {
             }
           : undefined,
       tls: {
-        rejectUnauthorized: isGmail ? true : false,
+        rejectUnauthorized: env.NODE_ENV === 'production',
       },
     });
   }
@@ -26,20 +59,104 @@ export function getMailer(): Transporter {
 }
 
 /**
- * Builds an authentic dark-themed HTML email template matching the AtriaFiles Enclave aesthetic:
- * - Pure dark background (#07070A) & card container (#121218)
- * - Crimson Red accent (#E5202F) & mono typography
- * - Clean prominent 6-digit verification code block
- * - Security disclaimers & non-institutional notice
- * - Zero tracking pixels or scripts
+ * Verifies SMTP transport connectivity on server startup.
+ * In production, failures abort startup with process.exit(1).
  */
-function buildOtpEmailHtml(code: string): string {
+export async function verifyMailerTransport(): Promise<boolean> {
+  if (env.NODE_ENV === 'test') {
+    console.log('[mailer] Test mode active — using in-memory mock transport.');
+    return true;
+  }
+
+  const mailer = getMailer();
+  try {
+    console.log(`[mailer] Verifying SMTP connection to ${env.SMTP_HOST}:${env.SMTP_PORT}...`);
+    await mailer.verify();
+    console.log(`✅ [mailer] SMTP transport verified and ready (${env.SMTP_HOST}:${env.SMTP_PORT}).`);
+    return true;
+  } catch (err: any) {
+    const redactedError = redactEmailInString(err?.message || String(err));
+    console.error(`❌ [mailer] SMTP transport verification failed: ${redactedError}`);
+
+    if (env.NODE_ENV === 'production') {
+      console.error('FATAL: Refusing to start in production with broken or unreachable SMTP server.');
+      process.exit(1);
+    }
+    return false;
+  }
+}
+
+/**
+ * Redacts any email address pattern from logs or error outputs.
+ */
+function redactEmailInString(str: string): string {
+  return str.replace(/([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '***@***');
+}
+
+/**
+ * In-memory retry dispatch with backoff (1s, 3s, 10s + jitter)
+ */
+async function sendWithRetry(
+  mailOptions: {
+    from: string;
+    to: string;
+    replyTo?: string;
+    subject: string;
+    text: string;
+    html?: string;
+  },
+  maxAttempts = 3,
+): Promise<{ ok: boolean; messageId?: string; error?: string }> {
+  if (env.NODE_ENV === 'test') {
+    testSentMails.push({
+      to: mailOptions.to,
+      subject: mailOptions.subject,
+      text: mailOptions.text,
+      html: mailOptions.html,
+      sentAt: Date.now(),
+    });
+    return { ok: true, messageId: `test-${Date.now()}` };
+  }
+
+  const mailer = getMailer();
+  const delays = [1000, 3000, 10000];
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const info = await mailer.sendMail(mailOptions);
+      return { ok: true, messageId: info.messageId };
+    } catch (err: any) {
+      const safeError = redactEmailInString(err?.message || 'SMTP delivery failure');
+      console.warn(`[mailer] Delivery attempt ${attempt}/${maxAttempts} failed: ${safeError}`);
+
+      if (attempt < maxAttempts) {
+        const baseDelay = delays[attempt - 1] || 3000;
+        const jitter = Math.floor(Math.random() * (baseDelay * 0.2));
+        await new Promise((r) => setTimeout(r, baseDelay + jitter));
+      } else {
+        return { ok: false, error: "Couldn't send, please try again." };
+      }
+    }
+  }
+
+  return { ok: false, error: "Couldn't send, please try again." };
+}
+
+/**
+ * Dark theme HTML wrapper matching the AtriaFiles Enclave design tokens
+ */
+function buildEnclaveEmailHtml(params: {
+  eyebrow: string;
+  title: string;
+  bodyHtml: string;
+  footerNotice?: string;
+}): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your AtriaFiles Access Code</title>
+  <title>${params.title}</title>
   <style>
     body {
       margin: 0;
@@ -65,10 +182,10 @@ function buildOtpEmailHtml(code: string): string {
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 24px rgba(229, 32, 47, 0.15);
     }
     .brand-eyebrow {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.08em;
       color: #E5202F;
       text-transform: uppercase;
       margin-bottom: 8px;
@@ -84,7 +201,7 @@ function buildOtpEmailHtml(code: string): string {
       font-size: 14px;
       line-height: 1.6;
       color: #8E8E9A;
-      margin: 0 0 24px 0;
+      margin: 0 0 20px 0;
     }
     .code-box {
       background-color: rgba(0, 0, 0, 0.6);
@@ -92,7 +209,7 @@ function buildOtpEmailHtml(code: string): string {
       border-radius: 12px;
       padding: 20px;
       text-align: center;
-      margin: 24px 0;
+      margin: 20px 0;
     }
     .otp-code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -104,10 +221,11 @@ function buildOtpEmailHtml(code: string): string {
       padding-left: 0.25em;
     }
     .expiry {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 11px;
       color: #8E8E9A;
       margin-top: 8px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
     }
     .footer-text {
       font-size: 11px;
@@ -116,30 +234,17 @@ function buildOtpEmailHtml(code: string): string {
       margin-top: 24px;
       border-top: 1px solid rgba(255, 255, 255, 0.08);
       padding-top: 16px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
   </style>
 </head>
 <body>
   <div class="wrapper">
     <div class="container">
-      <div class="brand-eyebrow">ENCLAVE AUTHENTICATION</div>
-      <h1 class="title">Your Access Code</h1>
-      <p class="desc">
-        Use this single-use code to authenticate into AtriaFiles. Your sequential roll number and raw email are permanently scrubbed in memory.
-      </p>
-
-      <div class="code-box">
-        <div class="otp-code">${code}</div>
-        <div class="expiry">EXPIRES IN 10 MINUTES &bull; ONE-TIME USE ONLY</div>
-      </div>
-
-      <p class="desc" style="font-size: 12px; margin-bottom: 0;">
-        If you did not request this login code, you can safely ignore this email. No action is required.
-      </p>
-
+      <div class="brand-eyebrow">${params.eyebrow}</div>
+      <h1 class="title">${params.title}</h1>
+      ${params.bodyHtml}
       <div class="footer-text">
-        Independent student project. Not affiliated with Atria Institute of Technology, Atria University or any other institution.
+        ${params.footerNotice || 'Independent student project. Not affiliated with Atria Institute of Technology, Atria University or any other institution.'}
       </div>
     </div>
   </div>
@@ -148,11 +253,9 @@ function buildOtpEmailHtml(code: string): string {
 }
 
 /**
- * Sends a branded, dark-themed verification email with a plain-text fallback.
+ * 1. Sign-In Verification OTP Email
  */
-export async function sendOtpEmail(toEmail: string, code: string): Promise<void> {
-  const mailer = getMailer();
-
+export async function sendOtpEmail(toEmail: string, code: string): Promise<{ ok: boolean; error?: string }> {
   const textContent = [
     'Your AtriaFiles login code:',
     '',
@@ -165,21 +268,128 @@ export async function sendOtpEmail(toEmail: string, code: string): Promise<void>
     'Independent student project. Not affiliated with any institution.',
   ].join('\n');
 
-  const htmlContent = buildOtpEmailHtml(code);
+  const bodyHtml = `
+    <p class="desc">
+      Use this single-use code to authenticate into AtriaFiles. We only store a scrambled hash of your email, never the address itself.
+    </p>
 
-  try {
-    await mailer.sendMail({
-      from: env.SMTP_FROM,
-      to: toEmail,
-      subject: `AtriaFiles Verification Code: ${code}`,
-      text: textContent,
-      html: htmlContent,
-    });
-  } catch (err) {
-    console.warn(`[mailer] SMTP dispatch to ${toEmail} encountered error, logging to console:`, err);
-    if (env.NODE_ENV === 'production') {
-      throw err;
-    }
-    console.log(`\n========================================\n[LOCAL DEV OTP CODE] ${toEmail} -> ${code}\n========================================\n`);
-  }
+    <div class="code-box">
+      <div class="otp-code">${code}</div>
+      <div class="expiry">EXPIRES IN 10 MINUTES &bull; ONE-TIME USE ONLY</div>
+    </div>
+
+    <p class="desc" style="font-size: 12px; margin-bottom: 0;">
+      If you did not request this login code, you can safely ignore this email.
+    </p>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'ENCLAVE AUTHENTICATION',
+    title: 'Your Access Code',
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `AtriaFiles Verification Code: ${code}`,
+    text: textContent,
+    html: htmlContent,
+  });
+}
+
+/**
+ * 2. Grievance Acknowledgment Email
+ */
+export async function sendGrievanceAckEmail(
+  toEmail: string,
+  ticketId: string,
+  ticketType: string,
+  slaHours: number,
+): Promise<{ ok: boolean; error?: string }> {
+  const textContent = [
+    `AtriaFiles Grievance Acknowledgment (Ticket #${ticketId.slice(0, 8)})`,
+    '',
+    `Your statutory complaint regarding "${ticketType}" has been registered.`,
+    `Acknowledgment SLA: 24 hours. Action resolution deadline: within ${slaHours} hours.`,
+    '',
+    'Safety & Grievance Desk, AtriaFiles',
+    'Independent student project. Not affiliated with any institution.',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      Your formal grievance regarding <strong>${ticketType}</strong> has been registered with our Safety Desk.
+    </p>
+
+    <div class="code-box" style="text-align: left; padding: 16px;">
+      <div style="font-size: 13px; color: #FFFFFF; font-weight: bold; margin-bottom: 4px;">TICKET REFERENCE</div>
+      <div style="font-family: monospace; font-size: 16px; color: #E5202F; font-weight: bold;">${ticketId}</div>
+      <div class="expiry" style="margin-top: 8px;">STATUTORY SLA: RESOLUTION WITHIN ${slaHours} HOURS</div>
+    </div>
+
+    <p class="desc" style="font-size: 12px; margin-bottom: 0;">
+      Our team is reviewing the matter. You will receive a resolution notice at this email once complete.
+    </p>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'STATUTORY REDRESSAL',
+    title: 'Grievance Acknowledged',
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `Grievance Acknowledged: Ticket #${ticketId.slice(0, 8)}`,
+    text: textContent,
+    html: htmlContent,
+  });
+}
+
+/**
+ * 3. Grievance Resolution Email
+ */
+export async function sendGrievanceResolutionEmail(
+  toEmail: string,
+  ticketId: string,
+  resolutionSummary: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const textContent = [
+    `AtriaFiles Grievance Resolution (Ticket #${ticketId.slice(0, 8)})`,
+    '',
+    `Your ticket has been reviewed and resolved.`,
+    `Resolution Summary: ${resolutionSummary}`,
+    '',
+    'Safety & Grievance Desk, AtriaFiles',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      Your grievance (Ticket <strong>#${ticketId.slice(0, 8)}</strong>) has been reviewed by the safety officer and resolved.
+    </p>
+
+    <div class="code-box" style="text-align: left; padding: 16px;">
+      <div style="font-size: 12px; color: #30D158; font-weight: bold; margin-bottom: 6px;">RESOLUTION OUTCOME</div>
+      <div style="font-size: 13px; color: #ECECF1; line-height: 1.5;">${resolutionSummary}</div>
+    </div>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'REDRESSAL RESOLUTION',
+    title: 'Grievance Decision',
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `Grievance Decision: Ticket #${ticketId.slice(0, 8)}`,
+    text: textContent,
+    html: htmlContent,
+  });
 }
