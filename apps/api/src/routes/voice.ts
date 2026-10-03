@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { AccessToken, WebhookReceiver } from 'livekit-server-sdk';
 import { createHmac } from 'node:crypto';
-import { eq, and, gte, isNull, or } from 'drizzle-orm';
+import { eq, and, gte, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   voiceChannels,
@@ -51,6 +51,28 @@ const submitVoiceReportSchema = z.object({
 });
 
 /**
+ * Prune stale voice sessions older than 60 seconds (called on /channels query & heartbeat)
+ */
+async function pruneStaleVoiceSessions(): Promise<void> {
+  try {
+    const cutoff = new Date(Date.now() - 60_000);
+    const staleRows = await db
+      .select({ userId: voicePresence.userId, channelSlug: voicePresence.channelSlug })
+      .from(voicePresence)
+      .where(sql`${voicePresence.lastSeenAt} < ${cutoff}`);
+
+    if (staleRows.length > 0) {
+      await db.delete(voicePresence).where(sql`${voicePresence.lastSeenAt} < ${cutoff}`);
+      for (const r of staleRows) {
+        broadcastVoicePresence(r.channelSlug);
+      }
+    }
+  } catch (err) {
+    console.error('[voice] Error pruning stale sessions:', err);
+  }
+}
+
+/**
  * GET /api/voice/health
  */
 voiceRouter.get('/health', async (c) => {
@@ -63,12 +85,31 @@ voiceRouter.get('/health', async (c) => {
 });
 
 /**
+ * POST /api/voice/heartbeat
+ * Periodic client ping to keep active presence alive and avoid disconnect pruning
+ */
+voiceRouter.post('/heartbeat', requireAuth, async (c) => {
+  const user = c.get('user')!;
+  await db
+    .update(voicePresence)
+    .set({ lastSeenAt: new Date() })
+    .where(eq(voicePresence.userId, user.id));
+
+  return c.json({ ok: true });
+});
+
+/**
  * GET /api/voice/me
  * Returns current user's active voice connection state from the database.
- * Enables clean resumption upon browser refresh.
  */
 voiceRouter.get('/me', requireAuth, async (c) => {
   const user = c.get('user')!;
+
+  // Refresh user's lastSeenAt on active check
+  await db
+    .update(voicePresence)
+    .set({ lastSeenAt: new Date() })
+    .where(eq(voicePresence.userId, user.id));
 
   const [presence] = await db
     .select({
@@ -112,6 +153,8 @@ voiceRouter.get('/me', requireAuth, async (c) => {
  * Returns voice channels with authoritative, deduped presence data.
  */
 voiceRouter.get('/channels', async (c) => {
+  await pruneStaleVoiceSessions();
+
   const channels = await db.select().from(voiceChannels).where(eq(voiceChannels.isLocked, false));
 
   // Compute live presence per channel from voice_presence table
@@ -163,7 +206,6 @@ voiceRouter.get('/channels', async (c) => {
 
 /**
  * POST /api/voice/channels/:slug/join
- * Generates LiveKit token and upserts presence record in voice_presence table.
  */
 voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
   const slug = c.req.param('slug');
@@ -290,7 +332,6 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
 
 /**
  * POST /api/voice/leave
- * Cleans up user presence from database and broadcasts update.
  */
 voiceRouter.post('/leave', requireAuth, async (c) => {
   const currentUser = c.get('user')!;
@@ -360,7 +401,6 @@ async function broadcastVoicePresence(channelSlug: string) {
 
 /**
  * POST /api/voice/webhook
- * Internal LiveKit Webhook receiver (authorized via API secret).
  */
 voiceRouter.post('/webhook', async (c) => {
   const body = await c.req.text();
@@ -377,7 +417,7 @@ voiceRouter.post('/webhook', async (c) => {
     }
 
     return c.text('ok', 200);
-  } catch (err) {
+  } catch {
     return c.text('Invalid webhook signature', 401);
   }
 });

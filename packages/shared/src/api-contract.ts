@@ -93,6 +93,7 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
 
   // Voice & Stages
   { method: 'GET', path: '/api/voice/health', description: 'Voice system health & status', authRequired: false },
+  { method: 'POST', path: '/api/voice/heartbeat', description: 'Voice client presence heartbeat ping', authRequired: true },
   { method: 'GET', path: '/api/voice/me', description: 'Current user active voice state for resuming', authRequired: true },
   { method: 'GET', path: '/api/voice/channels', description: 'List voice channels with presence', authRequired: true },
   { method: 'POST', path: '/api/voice/channels/:slug/join', description: 'Join voice channel with short-lived token', authRequired: true },
