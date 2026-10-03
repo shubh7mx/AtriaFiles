@@ -54,8 +54,14 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
             <Link to="/rules" className="hover:text-white transition-colors">
               // RULES
             </Link>
+            <Link to="/terms" className="hover:text-white transition-colors">
+              // TERMS
+            </Link>
             <Link to="/privacy" className="hover:text-white transition-colors">
               // PRIVACY
+            </Link>
+            <Link to="/grievance" className="hover:text-white transition-colors">
+              // GRIEVANCE
             </Link>
           </nav>
 
@@ -63,7 +69,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
           <div className="flex items-center gap-3">
             <Link to="/login">
               <Button variant="primary" size="sm">
-                Enter Vault
+                Sign In
               </Button>
             </Link>
           </div>
@@ -88,15 +94,21 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
                 AtriaFiles<span className="text-[#E5202F]">_</span>
               </span>
             </Link>
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-6 flex-wrap justify-center">
               <Link to="/rules" className="hover:text-white transition-colors">
                 Rules
+              </Link>
+              <Link to="/terms" className="hover:text-white transition-colors">
+                Terms
               </Link>
               <Link to="/privacy" className="hover:text-white transition-colors">
                 Privacy
               </Link>
+              <Link to="/grievance" className="hover:text-white transition-colors">
+                Grievance
+              </Link>
               <Link to="/login" className="hover:text-white transition-colors">
-                Login
+                Sign In
               </Link>
             </div>
           </div>
