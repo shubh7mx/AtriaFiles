@@ -14,8 +14,8 @@ AGE_PUBKEY_FILE="/home/ubuntu/.config/atriafiles/backup_pubkey.txt"
 mkdir -p "$BACKUP_DIR"
 
 echo "📦 [Backup] Creating database dump..."
-docker compose -f /home/ubuntu/atriafiles/docker-compose.prod.yml exec -T postgres \
-  pg_dump -U "${POSTGRES_USER:-atrifiles}" -F c -b -v "${POSTGRES_DB:-atrifiles}" > "$BACKUP_FILE"
+docker compose --env-file /home/ubuntu/atriafiles/.env.production -f /home/ubuntu/atriafiles/docker-compose.prod.yml exec -T postgres \
+  pg_dump -U "${POSTGRES_USER:-atrifiles}" -F c -b "${POSTGRES_DB:-atrifiles}" > "$BACKUP_FILE"
 
 # Encrypt with age if public key exists
 if [ -f "$AGE_PUBKEY_FILE" ] && command -v age >/dev/null; then
