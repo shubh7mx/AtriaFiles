@@ -1,0 +1,12 @@
+# AtriaFiles LLMs Discovery Manifest
+# Note: llms.txt is a community convention, not a security control.
+
+> AtriaFiles is a student-run, moderated community platform for Atria students. It is an independent student project, not affiliated with any institution.
+
+## Public Documentation
+- https://atriafiles.social/ : Community overview and verification architecture
+- https://atriafiles.social/rules : Community guidelines and safety charter
+- https://atriafiles.social/terms : Terms of service and 18+ eligibility policy
+- https://atriafiles.social/privacy : Data minimization charter and secret-key email hashing
+- https://atriafiles.social/grievance : Statutory grievance redressal portal
+- https://atriafiles.social/security : Vulnerability disclosure policy

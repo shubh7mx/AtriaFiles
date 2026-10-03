@@ -24,6 +24,7 @@ const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default:
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })));
 const GrievancePage = lazy(() => import('./pages/GrievancePage').then((m) => ({ default: m.GrievancePage })));
+const SecurityPolicyPage = lazy(() => import('./pages/SecurityPolicyPage').then((m) => ({ default: m.SecurityPolicyPage })));
 const RulesPage = lazy(() => import('./pages/RulesPage').then((m) => ({ default: m.RulesPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const UserProfilePage = lazy(() => import('./pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
@@ -100,6 +101,15 @@ export function App() {
                     element={
                       <PublicLayout>
                         <GrievancePage />
+                      </PublicLayout>
+                    }
+                  />
+
+                  <Route
+                    path="/security"
+                    element={
+                      <PublicLayout>
+                        <SecurityPolicyPage />
                       </PublicLayout>
                     }
                   />

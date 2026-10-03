@@ -1,5 +1,5 @@
 /**
- * Single source of truth for all marketing, landing, navigation, legal, and privacy copy.
+ * Single source of truth for all marketing, landing, navigation, SEO, legal, and privacy copy.
  * Component files MUST import from this file instead of hardcoding marketing phrases.
  * Banned phrases scanner enforces exact terms and rejects unapproved claims.
  */
@@ -8,8 +8,23 @@ export const COPY = {
   brand: {
     name: 'AtriaFiles',
     tagline: 'Private campus network for Atria students.',
-    metaDescription: 'A private, student-led community network for Atria students.',
+    metaDescription: 'A student-run, moderated community for chat, confessions, feedback and project teams. Independent project, not affiliated with any institution.',
     badge: 'Members only · Students',
+  },
+
+  seo: {
+    landingTitle: 'AtriaFiles – Anonymous community for students',
+    landingDescription: 'A student-run, moderated community for chat, confessions, feedback and project teams. Independent project, not affiliated with any institution.',
+    rulesTitle: 'House Rules | AtriaFiles',
+    rulesDescription: 'Community guidelines and safety standards for authenticated student members of AtriaFiles.',
+    termsTitle: 'Terms of Service | AtriaFiles',
+    termsDescription: 'Terms of service, age eligibility requirements, and acceptable use policies for AtriaFiles.',
+    privacyTitle: 'Privacy Policy | AtriaFiles',
+    privacyDescription: 'Data minimization charter explaining our secret-key email hashing and zero tracking policies.',
+    grievanceTitle: 'Grievance Redressal | AtriaFiles',
+    grievanceDescription: 'Statutory grievance redressal portal and 24-hour priority takedown mechanism for AtriaFiles.',
+    securityTitle: 'Security Policy | AtriaFiles',
+    securityDescription: 'Vulnerability disclosure policy and security response guidelines for AtriaFiles.',
   },
 
   nav: {
@@ -23,6 +38,7 @@ export const COPY = {
     privacy: 'Privacy',
     terms: 'Terms',
     grievance: 'Grievance',
+    security: 'Security',
     login: 'Sign in',
   },
 

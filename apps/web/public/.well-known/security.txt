@@ -1,0 +1,6 @@
+Contact: mailto:security@atriafiles.social
+Expires: 2027-04-01T09:00:39.601Z
+Preferred-Languages: en
+Canonical: https://atriafiles.social/.well-known/security.txt
+Policy: https://atriafiles.social/security
+Acknowledgments: https://atriafiles.social/security#thanks

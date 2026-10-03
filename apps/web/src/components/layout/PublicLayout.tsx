@@ -100,6 +100,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
               <Link to="/grievance" className="hover:text-white transition-colors">
                 Grievance
               </Link>
+              <Link to="/security" className="hover:text-white transition-colors">
+                Security
+              </Link>
               <Link to="/login" className="hover:text-white transition-colors">
                 Sign In
               </Link>
