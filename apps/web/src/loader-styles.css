@@ -1,0 +1,207 @@
+
+/* --------------------------------------------------------------------------
+   The Archive Loader Keyframes & Animation Tokens
+   Pure CSS Transform & Opacity (Under 3KB, GPU-accelerated)
+   -------------------------------------------------------------------------- */
+@keyframes archiveFlap3D {
+  0%, 100% {
+    transform: rotateX(0deg);
+    transform-origin: 40px 68px;
+  }
+  25%, 70% {
+    transform: perspective(300px) rotateX(-32deg);
+    transform-origin: 40px 68px;
+  }
+}
+
+@keyframes archiveFlapLite {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  25%, 70% {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes archiveSheetBack {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 0.2;
+  }
+  35%, 65% {
+    transform: translateY(-12px) rotate(-9deg) translateX(-4px);
+    opacity: 0.9;
+  }
+}
+
+@keyframes archiveSheetBackLite {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.2;
+  }
+  35%, 65% {
+    transform: translateY(-8px);
+    opacity: 0.9;
+  }
+}
+
+@keyframes archiveSheetMid {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 0.3;
+  }
+  35%, 65% {
+    transform: translateY(-15px) rotate(8deg) translateX(4px);
+    opacity: 0.95;
+  }
+}
+
+@keyframes archiveSheetMidLite {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.3;
+  }
+  35%, 65% {
+    transform: translateY(-10px);
+    opacity: 0.95;
+  }
+}
+
+@keyframes archiveSheetFront {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  35%, 65% {
+    transform: translateY(-18px);
+    opacity: 1;
+  }
+}
+
+@keyframes archiveSheetFrontLite {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  35%, 65% {
+    transform: translateY(-12px);
+    opacity: 1;
+  }
+}
+
+@keyframes archiveStampThump {
+  0%, 40% {
+    transform: scale(2.2) rotate(-8deg);
+    opacity: 0;
+  }
+  48% {
+    transform: scale(0.9) rotate(-8deg);
+    opacity: 1;
+  }
+  52% {
+    transform: scale(1) rotate(-8deg);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1) rotate(-8deg);
+    opacity: 1;
+  }
+  85%, 100% {
+    transform: scale(0.8) rotate(-8deg);
+    opacity: 0;
+  }
+}
+
+@keyframes archiveSheetInlineFlip {
+  0%, 100% {
+    transform: translateY(0) scaleY(1);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translateY(-3px) scaleY(0.85);
+    opacity: 1;
+  }
+}
+
+@keyframes archiveProgressLine {
+  0% {
+    transform: translateX(-100%);
+    width: 30%;
+  }
+  50% {
+    transform: translateX(100%);
+    width: 60%;
+  }
+  100% {
+    transform: translateX(300%);
+    width: 30%;
+  }
+}
+
+@keyframes opacityPulse {
+  0%, 100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.archive-flap-3d {
+  animation: archiveFlap3D 2.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  transform-box: fill-box;
+}
+
+.archive-flap-lite {
+  animation: archiveFlapLite 2.6s ease-in-out infinite;
+}
+
+.archive-sheet-back {
+  animation: archiveSheetBack 2.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.archive-sheet-back-lite {
+  animation: archiveSheetBackLite 2.6s ease-in-out infinite;
+}
+
+.archive-sheet-mid {
+  animation: archiveSheetMid 2.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.archive-sheet-mid-lite {
+  animation: archiveSheetMidLite 2.6s ease-in-out infinite;
+}
+
+.archive-sheet-front {
+  animation: archiveSheetFront 2.6s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.archive-sheet-front-lite {
+  animation: archiveSheetFrontLite 2.6s ease-in-out infinite;
+}
+
+.archive-stamp-thump {
+  animation: archiveStampThump 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+.archive-sheet-inline-flip {
+  animation: archiveSheetInlineFlip 1.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
+.archive-progress-line {
+  animation: archiveProgressLine 1.6s ease-in-out infinite;
+}
+
+.opacity-pulse {
+  animation: opacityPulse 1.6s ease-in-out infinite;
+}

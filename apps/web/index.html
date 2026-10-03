@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#07070A" />
+    <meta name="description" content="AtriaFiles — An independent, student-run anonymous network for campus discussions, confessions, and collaboration. Not affiliated with any institution." />
+    <meta property="og:title" content="AtriaFiles — Private Student Network" />
+    <meta property="og:description" content="Independent student network for anonymous campus discussions, collaborative projects, and feedback. Not affiliated with any official institution." />
+    <meta property="og:type" content="website" />
+    <meta name="robots" content="index, follow" />
+    <title>AtriaFiles</title>
+    <style>
+      /* Pre-React Static Splash (Zero white/blank flash before JS initializes) */
+      #atria-splash {
+        position: fixed;
+        inset: 0;
+        background-color: #07070A;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 99999;
+        color: #ECECF1;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, monospace;
+        user-select: none;
+        transition: opacity 180ms ease, filter 180ms ease;
+      }
+      #atria-splash.fade-out {
+        opacity: 0;
+        filter: blur(4px);
+        pointer-events: none;
+      }
+      .splash-folder {
+        width: 72px;
+        height: 72px;
+        margin-bottom: 20px;
+      }
+      .splash-title {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        color: #FFFFFF;
+        display: flex;
+        align-items: center;
+      }
+      .splash-caret {
+        color: #E5202F;
+        margin-left: 2px;
+        animation: splashBlink 1s infinite;
+      }
+      .splash-bar {
+        width: 160px;
+        height: 2px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 9999px;
+        margin-top: 18px;
+        overflow: hidden;
+        position: relative;
+      }
+      .splash-bar-inner {
+        position: absolute;
+        height: 100%;
+        width: 40%;
+        background: #E5202F;
+        border-radius: 9999px;
+        box-shadow: 0 0 8px #E5202F;
+        animation: splashProgress 1.4s ease-in-out infinite;
+      }
+      @keyframes splashBlink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0; }
+      }
+      @keyframes splashProgress {
+        0% { left: -40%; }
+        100% { left: 100%; }
+      }
+    </style>
+  </head>
+  <body class="bg-[#07070A] text-[#ECECF1] antialiased selection:bg-[#E5202F]/30 selection:text-white">
+    <!-- Static Pre-React Splash Screen -->
+    <div id="atria-splash" role="status" aria-label="Loading AtriaFiles">
+      <svg class="splash-folder" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 28C12 24.6863 14.6863 22 18 22H32L38 28H62C65.3137 28 68 30.6863 68 34V62C68 65.3137 65.3137 68 62 68H18C14.6863 68 12 65.3137 12 62V28Z" fill="#0D0D14" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+        <path d="M18 22H32L36 28H14L18 22Z" fill="#E5202F"/>
+        <rect x="20" y="30" width="40" height="32" rx="2.5" fill="#1E1E2C" stroke="rgba(255,255,255,0.25)" stroke-width="1.2"/>
+        <line x1="26" y1="37" x2="50" y2="37" stroke="rgba(255,255,255,0.45)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="26" y1="43" x2="44" y2="43" stroke="rgba(255,255,255,0.25)" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M12 40L16 68H64L68 40C68 36.6863 65.3137 34 62 34H18C14.6863 34 12 36.6863 12 40Z" fill="#101018" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
+      </svg>
+      <div class="splash-title">
+        <span>AtriaFiles/</span>
+        <span class="splash-caret">_</span>
+      </div>
+      <div class="splash-bar">
+        <div class="splash-bar-inner"></div>
+      </div>
+    </div>
+
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

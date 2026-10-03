@@ -1,0 +1,58 @@
+{
+  "name": "atrifiles",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AtriaFiles — anonymous, students-only community app for Atria college.",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "predev": "node scripts/init-env.mjs",
+    "dev": "concurrently -k -n api,web -c magenta,cyan \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm run dev --workspace @atrifiles/api",
+    "dev:web": "npm run dev --workspace @atrifiles/web",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "eslint . && tsx scripts/lint-design.ts",
+    "lint:fix": "eslint . --fix",
+    "qa:layout": "tsx scripts/qa-layout.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f",
+    "db:reset": "npm run db:reset --workspace @atrifiles/api",
+    "db:generate": "npm run db:generate --workspace @atrifiles/api",
+    "db:migrate": "npm run db:migrate --workspace @atrifiles/api",
+    "db:seed": "npm run db:seed --workspace @atrifiles/api",
+    "db:unseed": "npm run db:unseed --workspace @atrifiles/api",
+    "guard": "npm run check:banned && npm run typecheck && npm run test && npm run qa:layout",
+    "check:banned": "tsx scripts/check-banned-claims.ts",
+    "scope": "tsx scripts/check-scope.ts",
+    "qa:visual": "playwright test scripts/visual-regression.test.ts",
+    "qa:shots": "tsx scripts/qa-shots.ts",
+    "seed:admin": "npm run seed:admin --workspace @atrifiles/api --",
+    "admin:promote": "npm run seed:admin --workspace @atrifiles/api --",
+    "admin:create": "npm run seed:admin --workspace @atrifiles/api --"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
+    "@eslint/js": "^9.39.0",
+    "concurrently": "^10.0.5",
+    "eslint": "^9.39.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.13.0",
+    "playwright": "^1.63.0",
+    "prettier": "^3.9.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.71.0"
+  }
+}
