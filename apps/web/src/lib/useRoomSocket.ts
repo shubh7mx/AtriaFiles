@@ -31,14 +31,11 @@ function reconcileMessages(
   serverMap: Map<string, OptimisticChatMessage>,
   pendingMap: Map<string, OptimisticChatMessage>,
 ): OptimisticChatMessage[] {
-  // Sort confirmed server messages chronologically
   const confirmed = Array.from(serverMap.values()).sort((a, b) => {
     return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
   });
 
-  // Append any still-pending optimistic messages at the end
   const pending = Array.from(pendingMap.values());
-
   return [...confirmed, ...pending];
 }
 
@@ -53,11 +50,57 @@ export function useRoomSocket({
   const [onlineCount, setOnlineCount] = useState(1);
   const [typingState, setTypingState] = useState<TypingState>({ handles: [], count: 0 });
 
-  // Subscribe to connection state changes
+  // Maps holding authoritative server state and pending optimistic sends
+  const serverMapRef = useRef<Map<string, OptimisticChatMessage>>(new Map());
+  const pendingMapRef = useRef<Map<string, OptimisticChatMessage>>(new Map());
+  const pendingTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const lastTypingEmitRef = useRef<number>(0);
+  const typingStopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [messages, setMessages] = useState<OptimisticChatMessage[]>([]);
+
+  // Synchronize state from internal refs
+  const syncMessages = useCallback(() => {
+    const list = reconcileMessages(serverMapRef.current, pendingMapRef.current);
+    setMessages(list);
+  }, []);
+
+  // Fetch initial history via HTTP
   useEffect(() => {
-    setIsConnected(wsManager.getConnected());
-    wsManager.connect();
-    const unsubscribe = wsManager.onConnectionChange((connected) => {
+    if (!roomSlug) return;
+
+    let isMounted = true;
+    serverMapRef.current.clear();
+    pendingMapRef.current.clear();
+    syncMessages();
+
+    fetch(`/api/rooms/${roomSlug}/messages`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => {
+        if (!isMounted) return;
+        if (data.messages && Array.isArray(data.messages)) {
+          for (const m of data.messages) {
+            serverMapRef.current.set(m.id, {
+              ...m,
+              mine: user ? m.authorHandle === user.handle : false,
+              isOptimistic: false,
+            });
+          }
+          syncMessages();
+        }
+      })
+      .catch((err) => {
+        console.warn(`[useRoomSocket] Error fetching initial history for ${roomSlug}:`, err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [roomSlug, user, syncMessages]);
+
+  // Subscribe to connection status
+  useEffect(() => {
+    const unsubscribe = wsManager.subscribeConnected((connected) => {
       setIsConnected(connected);
     });
     return () => {
@@ -65,69 +108,22 @@ export function useRoomSocket({
     };
   }, []);
 
-  // Last typing emit timestamp for leading-edge 3000ms throttle
-  const lastTypingEmitRef = useRef<number>(0);
-  const typingStopTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Deduplication Stores
-  const serverMapRef = useRef<Map<string, OptimisticChatMessage>>(new Map());
-  const pendingMapRef = useRef<Map<string, OptimisticChatMessage>>(new Map());
-  const pendingTimeoutsRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
-
-  const [messages, setMessagesState] = useState<OptimisticChatMessage[]>([]);
-
-  // Update visible message list
-  const syncMessages = useCallback(() => {
-    const combined = reconcileMessages(serverMapRef.current, pendingMapRef.current);
-    setMessagesState(combined);
-  }, []);
-
-  // Update base initial history
-  const setMessages = useCallback(
-    (updater: OptimisticChatMessage[] | ((prev: OptimisticChatMessage[]) => OptimisticChatMessage[])) => {
-      if (typeof updater === 'function') {
-        const updated = updater(Array.from(serverMapRef.current.values()));
-        serverMapRef.current.clear();
-        for (const m of updated) {
-          serverMapRef.current.set(m.id, {
-            ...m,
-            mine: user ? m.authorHandle === user.handle : false,
-            isOptimistic: false,
-          });
-        }
-      } else {
-        serverMapRef.current.clear();
-        for (const m of updater) {
-          serverMapRef.current.set(m.id, {
-            ...m,
-            mine: user ? m.authorHandle === user.handle : false,
-            isOptimistic: false,
-          });
-        }
-      }
-      syncMessages();
-    },
-    [user, syncMessages],
-  );
-
-  // Subscribe to room events via StrictMode-safe singleton
+  // Subscribe to WebSocket events for this room
   useEffect(() => {
     if (!isAuthenticated || !roomSlug) return;
 
     const handleEvent = (payload: WsServerEvent) => {
-      // 1. New or updated Message
+      // 1. New Message Broadcast
       if (payload.type === 'message') {
         const incoming = payload.message;
-        if (incoming.roomSlug === roomSlug) {
+        if (incoming.roomSlug === roomSlug || !incoming.roomSlug) {
           const isMine = user ? incoming.authorHandle === user.handle : false;
           const finalized: OptimisticChatMessage = {
             ...incoming,
             mine: isMine,
             isOptimistic: false,
-            failed: false,
           };
 
-          // Reconcile: If this message had a clientMsgId, remove from pending
           if (incoming.clientMsgId && pendingMapRef.current.has(incoming.clientMsgId)) {
             pendingMapRef.current.delete(incoming.clientMsgId);
             const t = pendingTimeoutsRef.current.get(incoming.clientMsgId);
@@ -137,7 +133,6 @@ export function useRoomSocket({
             }
           }
 
-          // Store in server map
           serverMapRef.current.set(incoming.id, finalized);
           syncMessages();
           onMessageReceived?.(finalized);
@@ -156,7 +151,6 @@ export function useRoomSocket({
             pendingTimeoutsRef.current.delete(clientMsgId);
           }
 
-          // Move to server map under its official server message ID
           serverMapRef.current.set(payload.messageId, {
             ...pending,
             id: payload.messageId,
@@ -187,25 +181,17 @@ export function useRoomSocket({
         }
       }
 
-      // 5. Batched Typing State Update
+      // 5. Typing State
       else if (payload.type === 'typing_state') {
         if (payload.room === roomSlug) {
-          // Filter out currentUser from displayed typing handles
           const filteredHandles = payload.handles.filter((h) => !user || h !== user.handle);
           const filteredCount = user && payload.handles.includes(user.handle) ? Math.max(0, payload.count - 1) : payload.count;
           setTypingState({ handles: filteredHandles, count: filteredCount });
         }
       }
-
-      // 6. Error handling for pending messages
-      else if (payload.type === 'error') {
-        console.warn('[ws:error]', payload.message);
-      }
     };
 
-    // Reference-counted subscription to room
     const unsubscribe = wsManager.subscribeRoom(roomSlug, handleEvent);
-
     return () => {
       unsubscribe();
     };
@@ -222,12 +208,11 @@ export function useRoomSocket({
     };
   }, []);
 
-  // Emit typing with leading-edge 3000ms throttle & 6s inactivity stop
   const emitTyping = useCallback(() => {
     if (typeof document !== 'undefined' && document.hidden) return;
 
     const now = Date.now();
-    if (now - lastTypingEmitRef.current >= 3000) {
+    if (now - lastTypingEmitRef.current > 3000) {
       lastTypingEmitRef.current = now;
       wsManager.send({
         type: 'typing',
@@ -235,7 +220,6 @@ export function useRoomSocket({
       });
     }
 
-    // Reset 6s inactivity timeout to automatically emit typing_stop
     if (typingStopTimeoutRef.current) {
       clearTimeout(typingStopTimeoutRef.current);
     }
@@ -258,9 +242,9 @@ export function useRoomSocket({
     });
   }, [roomSlug]);
 
-  // Optimistic Message Sender with Client Idempotency UUID
+  // Send Message with WebSocket and HTTP Fallback
   const sendMessage = useCallback(
-    (
+    async (
       body: string,
       replyTo?: { id: string; authorHandle: string; body: string } | null,
       existingClientMsgId?: string,
@@ -300,47 +284,35 @@ export function useRoomSocket({
         createdAt: new Date().toISOString(),
       };
 
-      // Add to pending map
       pendingMapRef.current.set(clientMsgId, optimisticMsg);
       syncMessages();
 
-      // Dispatch WS event
+      // 1. Send over WebSocket
       wsManager.send({
         type: 'send',
         room: roomSlug,
         body: body.trim(),
-        replyToId: replyTo?.id || null,
         clientMsgId,
-        tempId: clientMsgId,
+        replyToId: replyTo?.id,
       });
 
-      // Parallel resilient HTTP fallback to guarantee delivery
-      fetch(`/api/rooms/${roomSlug}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          body: body.trim(),
-          replyToId: replyTo?.id || null,
-          clientMsgId,
-          tempId: clientMsgId,
-        }),
-      })
-        .then(async (res) => {
-          if (!res.ok) {
-            const errJson = await res.json().catch(() => ({}));
-            throw new Error(errJson.error || 'Failed to send message');
-          }
-          return res.json();
-        })
-        .then((data) => {
-          if (data.ok && data.message) {
+      // 2. Resilient HTTP Fallback in parallel
+      try {
+        const res = await fetch(`/api/rooms/${roomSlug}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            body: body.trim(),
+            replyToId: replyTo?.id,
+            clientMsgId,
+          }),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data.message && data.message.id) {
             pendingMapRef.current.delete(clientMsgId);
-            const t = pendingTimeoutsRef.current.get(clientMsgId);
-            if (t) {
-              clearTimeout(t);
-              pendingTimeoutsRef.current.delete(clientMsgId);
-            }
             serverMapRef.current.set(data.message.id, {
               ...data.message,
               mine: true,
@@ -349,97 +321,81 @@ export function useRoomSocket({
             });
             syncMessages();
           }
-        })
-        .catch(() => {
-          // Timeout below will mark failed if WS also did not deliver
-        });
+        }
+      } catch {
+        // WebSocket or subsequent poll will reconcile
+      }
 
-      // 8s optimistic timeout fallback
+      // Timeout failure safety (8 seconds)
       const timeoutId = setTimeout(() => {
         if (pendingMapRef.current.has(clientMsgId)) {
-          const failedMsg = pendingMapRef.current.get(clientMsgId)!;
-          pendingMapRef.current.set(clientMsgId, { ...failedMsg, failed: true });
+          const item = pendingMapRef.current.get(clientMsgId)!;
+          pendingMapRef.current.set(clientMsgId, { ...item, isOptimistic: false, failed: true });
           syncMessages();
         }
       }, 8000);
 
       pendingTimeoutsRef.current.set(clientMsgId, timeoutId);
     },
-    [roomSlug, user, syncMessages, emitTypingStop],
+    [roomSlug, user, emitTypingStop, syncMessages],
   );
 
-  // Retry failed optimistic message
   const retryMessage = useCallback(
-    (msg: OptimisticChatMessage) => {
-      if (!msg.clientMsgId) return;
-      sendMessage(msg.body, msg.replyTo, msg.clientMsgId);
+    (clientMsgId: string) => {
+      const msg = pendingMapRef.current.get(clientMsgId);
+      if (!msg) return;
+
+      pendingMapRef.current.set(clientMsgId, { ...msg, isOptimistic: true, failed: false });
+      syncMessages();
+
+      wsManager.send({
+        type: 'send',
+        room: roomSlug,
+        body: msg.body,
+        clientMsgId,
+        replyToId: msg.replyTo?.id,
+      });
     },
-    [sendMessage],
+    [roomSlug, syncMessages],
   );
 
-  // Toggle reaction on a message
+  // Toggle Reaction with WebSocket + HTTP Resilient API
   const toggleReaction = useCallback(
-    (messageId: string, emoji: AllowedEmoji) => {
-      // Optimistic reaction update
-      if (serverMapRef.current.has(messageId)) {
-        const msg = serverMapRef.current.get(messageId)!;
-        const current = msg.reactions?.[emoji] || { count: 0, reacted: false };
-        const isReacted = current.reacted;
-        const newCount = isReacted ? Math.max(0, current.count - 1) : current.count + 1;
+    async (messageId: string, emoji: AllowedEmoji) => {
+      if (!user) return;
 
-        serverMapRef.current.set(messageId, {
-          ...msg,
-          reactions: {
-            ...msg.reactions,
-            [emoji]: {
-              count: newCount,
-              reacted: !isReacted,
-            },
-          },
-        });
-        syncMessages();
-      }
-
-      // Dispatch WS event
+      // 1. Send WebSocket event
       wsManager.send({
         type: 'react',
         messageId,
         emoji,
-      });
+        room: roomSlug,
+      } as any);
 
-      // Parallel resilient HTTP fallback to guarantee reaction persistence
-      fetch(`/api/rooms/messages/${messageId}/reactions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ emoji }),
-      })
-        .then(async (res) => {
-          if (!res.ok) return;
-          const data = await res.json();
-          if (data.ok && data.reactions && serverMapRef.current.has(messageId)) {
-            const msg = serverMapRef.current.get(messageId)!;
-            serverMapRef.current.set(messageId, {
-              ...msg,
-              reactions: data.reactions,
-            });
-            syncMessages();
-          }
-        })
-        .catch(() => {});
+      // 2. Resilient HTTP Fallback
+      try {
+        await fetch(`/api/rooms/messages/${messageId}/reactions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ emoji }),
+        });
+      } catch {
+        // Best effort
+      }
     },
-    [syncMessages],
+    [user, roomSlug],
   );
 
   return {
+    messages,
     isConnected,
     onlineCount,
     typingState,
-    messages,
-    setMessages,
     sendMessage,
     retryMessage,
     toggleReaction,
+    setMessages,
     emitTyping,
     emitTypingStop,
   };
