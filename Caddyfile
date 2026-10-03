@@ -126,16 +126,7 @@ https://atriafiles.social {
         file_server
     }
 
-    # Real 404 for any missing static file with an extension
-    @missing_static_file {
-        path *.png *.jpg *.jpeg *.gif *.webp *.svg *.ico *.json *.webmanifest *.js *.css *.woff *.woff2 *.ttf *.eot *.txt *.xml *.map
-        not file {path}
-    }
-    handle @missing_static_file {
-        respond "" 404
-    }
-
-    # 6. Catch-All SPA Fallback Router (Only for clean extension-less client routes)
+    # 6. Catch-All SPA Fallback Router with file_server
     handle {
         @html_files {
             path /
@@ -146,7 +137,7 @@ https://atriafiles.social {
         }
         header @html_files Cache-Control "no-cache, no-store, must-revalidate"
 
-        try_files {path} {path}/index.html /index.html
+        try_files {path} /index.html
         file_server
     }
 
@@ -251,16 +242,7 @@ https://beta.atriafiles.social {
         file_server
     }
 
-    # Real 404 for any missing static file with an extension
-    @missing_static_file {
-        path *.png *.jpg *.jpeg *.gif *.webp *.svg *.ico *.json *.webmanifest *.js *.css *.woff *.woff2 *.ttf *.eot *.txt *.xml *.map
-        not file {path}
-    }
-    handle @missing_static_file {
-        respond "" 404
-    }
-
-    # 6. Catch-All SPA Fallback Router (Only for clean extension-less client routes)
+    # 6. Catch-All SPA Fallback Router with file_server
     handle {
         @html_files {
             path /
@@ -271,7 +253,7 @@ https://beta.atriafiles.social {
         }
         header @html_files Cache-Control "no-cache, no-store, must-revalidate"
 
-        try_files {path} {path}/index.html /index.html
+        try_files {path} /index.html
         file_server
     }
 
