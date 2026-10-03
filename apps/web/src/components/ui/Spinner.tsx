@@ -9,7 +9,7 @@ export interface SpinnerProps {
 
 export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', color = 'accent', className }) => {
   const sizeMap = {
-    sm: 'w-3.5 h-3.5 border-2',
+    sm: 'w-4 h-4 border-2',
     md: 'w-5 h-5 border-2',
     lg: 'w-7 h-7 border-4',
   };
@@ -24,7 +24,7 @@ export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', color = 'accent',
       role="status"
       aria-label="Loading"
       className={cn(
-        'inline-block rounded-full border-solid border-white/20 animate-spin',
+        'inline-block rounded-full border-solid border-white/20 spinner-spin shrink-0',
         sizeMap[size],
         colorMap[color],
         className,

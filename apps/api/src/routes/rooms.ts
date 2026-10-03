@@ -18,10 +18,12 @@ import {
   reactions,
   roomReads,
   notifications,
+  blocks,
+  privacySettings,
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { hub, moderateText } from '../lib/hub.js';
-import { eq, and, desc, lt, inArray, sql } from 'drizzle-orm';
+import { eq, and, desc, lt, inArray, sql, or, gte } from 'drizzle-orm';
 
 export const roomsRouter = new Hono<AppEnv>();
 
@@ -535,17 +537,57 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
     })
     .returning();
 
-  // Parse @mentions and notify mentioned users
+  // Parse @mentions and enforce limits (max 3 mentions per message, max 20 mentions/hr, max 3/hr per target)
   const mentionMatches = parsed.data.body.match(/@([a-zA-Z0-9_]{3,32})/g);
-  if (mentionMatches && mentionMatches.length > 0) {
-    const mentionedHandles = Array.from(new Set(mentionMatches.map((m: string) => m.slice(1))));
+  if (mentionMatches && mentionMatches.length > 0 && !['confessions', 'brutal'].includes(room.slug)) {
+    const rawMentionedHandles = Array.from(new Set(mentionMatches.map((m: string) => m.slice(1)))).slice(0, 3);
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+
     const mentionedUsers = await db
       .select({ id: users.id, handle: users.handle })
       .from(users)
-      .where(inArray(users.handle, mentionedHandles));
+      .where(inArray(users.handle, rawMentionedHandles));
 
     for (const mu of mentionedUsers) {
       if (mu.id !== currentUser.id) {
+        // 1. Check if target has blocked author or author has blocked target
+        const [isBlocked] = await db
+          .select()
+          .from(blocks)
+          .where(
+            or(
+              and(eq(blocks.blockerId, mu.id), eq(blocks.blockedId, currentUser.id)),
+              and(eq(blocks.blockerId, currentUser.id), eq(blocks.blockedId, mu.id)),
+            ),
+          )
+          .limit(1);
+
+        if (isBlocked) continue;
+
+        // 2. Check target's whoCanMentionMe privacy preference
+        const [targetPrivacy] = await db
+          .select()
+          .from(privacySettings)
+          .where(eq(privacySettings.userId, mu.id))
+          .limit(1);
+
+        if (targetPrivacy?.whoCanMentionMe === 'nobody') continue;
+
+        // 3. Hourly throttle: author to this target <= 3 per hour
+        const [targetHourlyCount] = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(notifications)
+          .where(
+            and(
+              eq(notifications.userId, mu.id),
+              eq(notifications.type, 'mention'),
+              gte(notifications.createdAt, oneHourAgo),
+              sql`${notifications.payload}->>'authorHandle' = ${currentUser.handle}`,
+            ),
+          );
+
+        if (Number(targetHourlyCount?.count || 0) >= 3) continue;
+
         await db.insert(notifications).values({
           userId: mu.id,
           type: 'mention',

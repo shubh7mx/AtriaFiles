@@ -79,6 +79,21 @@ notificationsRouter.post('/mark-read', async (c) => {
 });
 
 /**
+ * DELETE /api/notifications/:id
+ * Delete a single notification.
+ */
+notificationsRouter.delete('/:id', async (c) => {
+  const user = c.get('user')!;
+  const id = c.req.param('id');
+
+  await db
+    .delete(notifications)
+    .where(and(eq(notifications.id, id), eq(notifications.userId, user.id)));
+
+  return c.json({ ok: true, message: 'Notification deleted' });
+});
+
+/**
  * POST /api/notifications/rooms/:slug/read
  * Updates user's room_reads pointer to latest message when entering room.
  */

@@ -123,6 +123,9 @@ export const privacySettings = pgTable(
     hideNotificationPreviews: boolean('hide_notification_previews')
       .notNull()
       .default(false),
+    whoCanMentionMe: varchar('who_can_mention_me', { length: 24 })
+      .notNull()
+      .default('everyone'), // 'everyone' | 'replied' | 'nobody'
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),

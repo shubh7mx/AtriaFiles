@@ -10,9 +10,11 @@ import {
   Compass,
   Search,
   Lock,
+  Bell,
 } from 'lucide-react';
 import { Avatar, SheetModal, Button, Icon, UserTags } from '../ui';
 import { QuickSwitcherModal } from '../navigation/QuickSwitcherModal';
+import { NotificationDropdown } from '../notifications/NotificationDropdown';
 import { useAuth } from '../../lib/auth';
 import { type GroupedRoomsResponse } from '@atrifiles/shared';
 
@@ -37,6 +39,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   // Navigation Modals
   const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isChoiceSheetOpen, setIsChoiceSheetOpen] = useState(false);
   const [isPwaBannerDismissed, setIsPwaBannerDismissed] = useState(false);
   const [pwaPrompt, setPwaPrompt] = useState<any>(null);
@@ -257,6 +260,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                   AtriaFiles
                 </span>
               </Link>
+
+              <button
+                type="button"
+                aria-label="Open Notifications"
+                onClick={() => setIsNotifOpen(true)}
+                className="p-1.5 rounded-lg text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors cursor-pointer relative"
+              >
+                <Bell className="w-4 h-4" />
+              </button>
             </div>
 
             {/* Quick Switcher Trigger Bar */}
@@ -513,7 +525,13 @@ export const AppShell: React.FC<AppShellProps> = ({
         onClose={() => setIsQuickSwitcherOpen(false)}
       />
 
-      {/* 2. Create Choice Action Sheet */}
+      {/* 2. Notification Dropdown Sheet */}
+      <NotificationDropdown
+        isOpen={isNotifOpen}
+        onClose={() => setIsNotifOpen(false)}
+      />
+
+      {/* 3. Create Choice Action Sheet */}
       <SheetModal
         isOpen={isChoiceSheetOpen}
         onClose={() => setIsChoiceSheetOpen(false)}
