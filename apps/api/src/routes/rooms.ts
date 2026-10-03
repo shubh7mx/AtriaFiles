@@ -259,11 +259,12 @@ roomsRouter.get('/', async (c) => {
 roomsRouter.get('/:slug', async (c) => {
   const slug = c.req.param('slug');
   const currentUser = c.get('user');
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
 
   const [room] = await db
     .select()
     .from(rooms)
-    .where(eq(rooms.slug, slug))
+    .where(isUuid ? or(eq(rooms.slug, slug), eq(rooms.id, slug)) : eq(rooms.slug, slug))
     .limit(1);
 
   if (!room || room.isArchived) {
@@ -346,11 +347,12 @@ roomsRouter.get('/:slug/messages', async (c) => {
   const limitQuery = Number(c.req.query('limit')) || 30;
   const limit = Math.min(Math.max(1, limitQuery), 50);
   const currentUser = c.get('user');
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
 
   const [room] = await db
     .select()
     .from(rooms)
-    .where(eq(rooms.slug, slug))
+    .where(isUuid ? or(eq(rooms.slug, slug), eq(rooms.id, slug)) : eq(rooms.slug, slug))
     .limit(1);
 
   if (!room) {
@@ -439,10 +441,12 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
     return c.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input' }, 400);
   }
 
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug);
+
   const [room] = await db
     .select()
     .from(rooms)
-    .where(eq(rooms.slug, slug))
+    .where(isUuid ? or(eq(rooms.slug, slug), eq(rooms.id, slug)) : eq(rooms.slug, slug))
     .limit(1);
 
   if (!room) {

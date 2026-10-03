@@ -36,6 +36,7 @@ pairsRouter.get('/incoming', async (c) => {
       fromUserRole: users.role,
       sourceRoomId: pairRequests.sourceRoomId,
       sourceMessageId: pairRequests.sourceMessageId,
+      initialMessage: pairRequests.initialMessage,
       status: pairRequests.status,
       createdAt: pairRequests.createdAt,
     })
@@ -46,10 +47,10 @@ pairsRouter.get('/incoming', async (c) => {
 
   const dtos: PairRequestDto[] = [];
   for (const r of rows) {
-    let snippet: string | null = null;
+    let snippet: string | null = r.initialMessage || null;
     let roomSlug: string | null = null;
 
-    if (r.sourceMessageId) {
+    if (!snippet && r.sourceMessageId) {
       const [msg] = await db
         .select({ body: messages.body, roomId: messages.roomId })
         .from(messages)
@@ -142,7 +143,7 @@ pairsRouter.post('/request', async (c) => {
     return c.json({ ok: false, error: 'Invalid pair request data' }, 400);
   }
 
-  const { targetHandle, sourceRoomId, sourceMessageId } = parsed.data;
+  const { targetHandle, sourceRoomId, sourceMessageId, initialMessage } = parsed.data;
 
   // 1. Account age >= 7 days check
   const accountAgeDays = (Date.now() - user.createdAt.getTime()) / (1000 * 60 * 60 * 24);
@@ -233,6 +234,17 @@ pairsRouter.post('/request', async (c) => {
       status: 'active',
     });
 
+    // If initial message was provided, insert into thread
+    const initialText = initialMessage || reciprocalRequest.initialMessage;
+    if (initialText) {
+      await db.insert(messages).values({
+        roomId: thread!.id,
+        authorId: user.id,
+        body: initialText,
+        status: 'visible',
+      });
+    }
+
     await db
       .update(pairRequests)
       .set({ status: 'accepted', decidedAt: new Date() })
@@ -274,6 +286,7 @@ pairsRouter.post('/request', async (c) => {
       toUserId: targetUser.id,
       sourceRoomId: sourceRoomId || null,
       sourceMessageId: sourceMessageId ? BigInt(sourceMessageId) : null,
+      initialMessage: initialMessage || null,
       status: 'pending',
     })
     .returning();
@@ -324,6 +337,16 @@ pairsRouter.post('/:id/accept', async (c) => {
     threadId: thread!.id,
     status: 'active',
   });
+
+  // If initial message was included in request, insert as first message in thread
+  if (req.initialMessage) {
+    await db.insert(messages).values({
+      roomId: thread!.id,
+      authorId: req.fromUserId,
+      body: req.initialMessage,
+      status: 'visible',
+    });
+  }
 
   await db
     .update(pairRequests)

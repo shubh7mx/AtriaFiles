@@ -769,6 +769,7 @@ export const pairRequests = pgTable(
     status: pairRequestStatusEnum('status').notNull().default('pending'),
     sourceRoomId: uuid('source_room_id').references(() => rooms.id, { onDelete: 'set null' }),
     sourceMessageId: bigint('source_message_id', { mode: 'bigint' }),
+    initialMessage: text('initial_message'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),

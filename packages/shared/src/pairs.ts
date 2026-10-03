@@ -4,6 +4,7 @@ export const sendPairRequestSchema = z.object({
   targetHandle: z.string().trim().min(2).max(32),
   sourceRoomId: z.string().uuid().optional(),
   sourceMessageId: z.string().optional(),
+  initialMessage: z.string().trim().max(300).optional(),
 });
 export type SendPairRequestInput = z.infer<typeof sendPairRequestSchema>;
 

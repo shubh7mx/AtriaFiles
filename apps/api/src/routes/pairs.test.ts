@@ -181,4 +181,55 @@ describe('Pair Up Architecture & Private DM Lifecycle', () => {
     const [updatedRoom] = await db.select().from(rooms).where(eq(rooms.id, thread!.id));
     expect(updatedRoom?.isLocked).toBe(true);
   });
+
+  it('allows sending introductory DM request with initial message and populates first message upon acceptance', async () => {
+    const sender = await createPairTestUser(10, 30);
+    const recipient = await createPairTestUser(10, 30);
+
+    const introText = 'Hey! Saw your post in Collab, wanted to connect about the hackathon.';
+
+    // 1. Send DM request with initialMessage
+    const reqRes = await app.request('/api/pairs/request', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: sender.cookie,
+      },
+      body: JSON.stringify({
+        targetHandle: recipient.user.handle,
+        initialMessage: introText,
+      }),
+    });
+
+    expect(reqRes.status).toBe(201);
+    const reqData = (await reqRes.json()) as any;
+    const requestId = reqData.requestId;
+
+    // 2. Recipient views incoming requests and sees the introductory message
+    const incomingRes = await app.request('/api/pairs/incoming', {
+      headers: { Cookie: recipient.cookie },
+    });
+    expect(incomingRes.status).toBe(200);
+    const incomingData = (await incomingRes.json()) as any;
+    const foundReq = incomingData.incoming.find((r: any) => r.id === requestId);
+    expect(foundReq).toBeDefined();
+    expect(foundReq.sourceMessageSnippet).toBe(introText);
+
+    // 3. Recipient accepts request
+    const acceptRes = await app.request(`/api/pairs/${requestId}/accept`, {
+      method: 'POST',
+      headers: { Cookie: recipient.cookie },
+    });
+    expect(acceptRes.status).toBe(200);
+    const acceptData = (await acceptRes.json()) as any;
+
+    // 4. Verify the thread contains the initial message
+    const msgsRes = await app.request(`/api/rooms/${acceptData.threadId}/messages`, {
+      headers: { Cookie: recipient.cookie },
+    });
+    expect(msgsRes.status).toBe(200);
+    const msgsData = (await msgsRes.json()) as any;
+    expect(msgsData.messages).toHaveLength(1);
+    expect(msgsData.messages[0].body).toBe(introText);
+  });
 });

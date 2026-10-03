@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS "pair_requests" (
   "status" "pair_request_status" DEFAULT 'pending' NOT NULL,
   "source_room_id" uuid REFERENCES "rooms"("id") ON DELETE set null,
   "source_message_id" bigint,
+  "initial_message" text,
   "created_at" timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
   "decided_at" timestamp with time zone,
   "expires_at" timestamp with time zone DEFAULT (CURRENT_TIMESTAMP + INTERVAL '30 days') NOT NULL
@@ -38,19 +39,3 @@ CREATE TABLE IF NOT EXISTS "pairs" (
 CREATE INDEX IF NOT EXISTS "pairs_user_low_idx" ON "pairs" ("user_low");
 CREATE INDEX IF NOT EXISTS "pairs_user_high_idx" ON "pairs" ("user_high");
 CREATE INDEX IF NOT EXISTS "pairs_thread_id_idx" ON "pairs" ("thread_id");
-
--- Migrate existing accepted dm_requests into pairs (if dm_requests exists)
-DO $$ BEGIN
-  IF EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'dm_requests') THEN
-    INSERT INTO "pairs" ("user_low", "user_high", "thread_id", "status", "created_at")
-    SELECT
-      LEAST(from_user_id, to_user_id) AS user_low,
-      GREATEST(from_user_id, to_user_id) AS user_high,
-      room_id AS thread_id,
-      'active'::pair_status,
-      created_at
-    FROM "dm_requests"
-    WHERE status = 'accepted' AND room_id IS NOT NULL
-    ON CONFLICT ("user_low", "user_high") DO NOTHING;
-  END IF;
-END $$;

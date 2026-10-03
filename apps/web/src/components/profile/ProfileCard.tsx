@@ -5,8 +5,20 @@ import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card } from '../layout/primitives/Card';
+import { Textarea } from '../ui/Textarea';
 import { useToast } from '../ui/Toast';
-import { Shield, ShieldCheck, UserX, Calendar, Flame, Users, Sparkles } from 'lucide-react';
+import {
+  Shield,
+  ShieldCheck,
+  UserX,
+  Calendar,
+  Flame,
+  Users,
+  Sparkles,
+  MessageSquare,
+  Send,
+  X,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export interface ProfileCardProps {
@@ -23,6 +35,9 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
   const navigate = useNavigate();
   const toast = useToast();
   const queryClient = useQueryClient();
+
+  const [isComposingDm, setIsComposingDm] = useState(false);
+  const [dmText, setDmText] = useState('');
   const [pairSent, setPairSent] = useState(false);
 
   const cleanHandle = handle.replace(/^@/, '');
@@ -37,12 +52,15 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
   });
 
   const pairMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (initialMessage?: string) => {
       const res = await fetch('/api/pairs/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ targetHandle: cleanHandle }),
+        body: JSON.stringify({
+          targetHandle: cleanHandle,
+          initialMessage: initialMessage?.trim() || undefined,
+        }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to send pair request');
@@ -54,13 +72,18 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
         if (onClose) onClose();
         navigate(APP_ROUTES.messages);
       } else {
-        toast.success('Pair Request Sent', `Invite sent to @${cleanHandle}`);
+        toast.success(
+          isComposingDm ? 'DM Request Sent' : 'Pair Request Sent',
+          `Your message invite was sent to @${cleanHandle}`,
+        );
         setPairSent(true);
+        setIsComposingDm(false);
+        setDmText('');
       }
       queryClient.invalidateQueries({ queryKey: ['pairs'] });
     },
     onError: (err: any) => {
-      toast.danger('Pair Up Error', err.message);
+      toast.danger('Action Failed', err.message);
     },
   });
 
@@ -93,9 +116,15 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
     navigate(APP_ROUTES.profile(profile.handle));
   };
 
+  const handleSendDmRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dmText.trim()) return;
+    pairMutation.mutate(dmText.trim());
+  };
+
   return (
     <div className="flex flex-col gap-4 w-full text-left font-sans select-none">
-      {/* Header Info */}
+      {/* 1. Header: Avatar & Identity Details */}
       <div className="flex items-start gap-3.5">
         <Avatar
           name={profile.handle}
@@ -136,7 +165,7 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
         </div>
       </div>
 
-      {/* Stats Badges Grid */}
+      {/* 2. Stats Grid: Karma & Status */}
       <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-white/5">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-[#E5202F]/10 text-[#FF5A66]">
@@ -144,7 +173,9 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
           </div>
           <div className="min-w-0">
             <span className="text-[10px] text-[#8E8E9A] block uppercase tracking-wider">Karma</span>
-            <span className="text-xs font-bold text-white font-mono">{profile.karma !== null && profile.karma !== undefined ? profile.karma : (profile.stats?.messagesSent || 0) * 2}</span>
+            <span className="text-xs font-bold text-white font-mono">
+              {profile.karma !== null && profile.karma !== undefined ? profile.karma : (profile.stats?.messagesSent || 0) * 2}
+            </span>
           </div>
         </div>
 
@@ -159,29 +190,104 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex items-center gap-2 pt-2 border-t border-white/10">
-        {profile.messageStatus !== 'self' && (
+      {/* 3. Inline DM Composer (If user clicked "Send DM") */}
+      {isComposingDm ? (
+        <form onSubmit={handleSendDmRequest} className="flex flex-col gap-2 p-3 rounded-xl bg-black/40 border border-[#E5202F]/30 animate-in fade-in duration-150">
+          <div className="flex items-center justify-between pb-1 border-b border-white/10">
+            <span className="text-[11px] font-bold text-white font-sans flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[#E5202F]" />
+              Send DM Request to @{cleanHandle}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsComposingDm(false)}
+              className="text-[#8E8E9A] hover:text-white p-0.5 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <Textarea
+            rows={2}
+            maxLength={300}
+            placeholder={`Say hello or introduce yourself to @${cleanHandle}...`}
+            value={dmText}
+            onChange={(e) => setDmText(e.target.value)}
+            autoFocus
+            className="text-xs bg-white/[0.03] border-white/10 focus:border-[#E5202F]"
+          />
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-[10px] text-[#63636E] font-mono" data-meta="true">
+              {dmText.length}/300
+            </span>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsComposingDm(false)}
+                className="text-xs h-7 px-2"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                leftIcon={<Send className="w-3 h-3" />}
+                disabled={!dmText.trim() || pairMutation.isPending}
+                isLoading={pairMutation.isPending}
+                className="text-xs h-7 px-3 shadow-[0_0_12px_rgba(229,32,47,0.35)]"
+              >
+                Send Request
+              </Button>
+            </div>
+          </div>
+        </form>
+      ) : (
+        /* 4. Action Buttons: Pair Up, DM / Message, Profile */
+        <div className="flex items-center gap-2 pt-2 border-t border-white/10 flex-wrap">
+          {profile.messageStatus !== 'self' && (
+            <>
+              {/* Pair Up Button */}
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Users className="w-3.5 h-3.5" />}
+                onClick={() => pairMutation.mutate()}
+                disabled={pairSent || pairMutation.isPending || profile.messageStatus === 'blocked'}
+                className="flex-1 text-xs"
+              >
+                {pairSent ? 'Request Sent' : 'Pair Up'}
+              </Button>
+
+              {/* Direct Message (DM) Button */}
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<MessageSquare className="w-3.5 h-3.5" />}
+                onClick={() => setIsComposingDm(true)}
+                disabled={pairSent || profile.messageStatus === 'blocked'}
+                className="flex-1 text-xs shadow-[0_0_16px_rgba(229,32,47,0.3)]"
+              >
+                DM
+              </Button>
+            </>
+          )}
+
+          {/* Full Profile View */}
           <Button
-            variant="primary"
+            variant={profile.messageStatus === 'self' ? 'primary' : 'outline'}
             size="sm"
-            leftIcon={<Users className="w-3.5 h-3.5" />}
-            onClick={() => pairMutation.mutate()}
-            disabled={pairSent || pairMutation.isPending || profile.messageStatus === 'blocked'}
-            className="flex-1 shadow-[0_0_16px_rgba(229,32,47,0.3)]"
+            onClick={handleFullProfile}
+            className="flex-1 text-xs"
           >
-            {pairSent ? 'Request Sent' : 'Pair Up'}
+            {isSheet ? 'View Profile' : 'Profile'}
           </Button>
-        )}
-        <Button
-          variant={profile.messageStatus === 'self' ? 'primary' : 'outline'}
-          size="sm"
-          onClick={handleFullProfile}
-          className="flex-1"
-        >
-          {isSheet ? 'View Profile' : 'Profile'}
-        </Button>
-      </div>
+        </div>
+      )}
     </div>
   );
 };
