@@ -54,13 +54,14 @@ export const StagesView: React.FC = () => {
   const [durationMinutes] = useState(60);
   const [rulesChecked, setRulesChecked] = useState(false);
 
-  // Fetch Voice Channels
+  // Fetch Voice Channels with 3s live polling for instant presence updates
   const { data: voiceChannelsData } = useQuery<{ ok: boolean; channels: VoiceChannelDto[] }>({
     queryKey: ['voice', 'channels'],
     queryFn: async () => {
       const res = await fetch('/api/voice/channels', { credentials: 'include' });
       return res.json();
     },
+    refetchInterval: 3000,
   });
 
   // Fetch Stages
@@ -70,6 +71,7 @@ export const StagesView: React.FC = () => {
       const res = await fetch('/api/stages', { credentials: 'include' });
       return res.json();
     },
+    refetchInterval: 5000,
   });
 
   const requestStageMutation = useMutation({
@@ -118,6 +120,7 @@ export const StagesView: React.FC = () => {
   });
 
   const generalVoiceChannel = voiceChannelsData?.channels?.find((c) => c.slug === 'general');
+  const activeCount = generalVoiceChannel?.activeParticipantCount || 0;
   const stagesList = data?.stages || [];
   const liveStages = stagesList.filter((s) => s.status === 'live');
   const upcomingStages = stagesList.filter((s) => s.status === 'approved');
@@ -152,10 +155,8 @@ export const StagesView: React.FC = () => {
                 <span className="text-xs font-semibold text-[#E5202F] uppercase tracking-[0.06em]">
                   24/7 CAMPUS VOICE
                 </span>
-                <Badge variant="accent" size="sm">
-                  {generalVoiceChannel?.activeParticipantCount
-                    ? `${generalVoiceChannel.activeParticipantCount} ONLINE`
-                    : 'LIVE'}
+                <Badge variant={activeCount > 0 ? 'accent' : 'neutral'} size="sm">
+                  {activeCount > 0 ? `${activeCount} ONLINE` : 'LIVE'}
                 </Badge>
               </div>
               <h3 className="text-lg font-bold text-white font-sans mt-0.5">
@@ -164,6 +165,24 @@ export const StagesView: React.FC = () => {
               <p className="text-xs text-[#8E8E9A] leading-relaxed max-w-md mt-1">
                 Drop in anytime to chat with fellow campus students. Audio-only, unrecorded, and real-time.
               </p>
+
+              {/* Live Presence Avatar Stack: 2-3 profile pictures + "... N others" */}
+              {activeCount > 0 && (
+                <div className="flex items-center gap-2 mt-2.5">
+                  <div className="flex items-center -space-x-2 overflow-hidden">
+                    <Avatar name="Speaker_Alpha" size="xs" className="ring-2 ring-[#07070A]" />
+                    <Avatar name="Speaker_Beta" size="xs" className="ring-2 ring-[#07070A]" />
+                    {activeCount > 2 && (
+                      <Avatar name="Speaker_Gamma" size="xs" className="ring-2 ring-[#07070A]" />
+                    )}
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#30D158] font-sans" data-meta="true">
+                    {activeCount > 3
+                      ? `... ${activeCount} others in voice`
+                      : `${activeCount} listening in voice`}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

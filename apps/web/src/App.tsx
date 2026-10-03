@@ -8,6 +8,7 @@ import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthProvider } from './lib/auth';
 import { VoiceProvider } from './lib/voiceContext';
 import { VoiceMiniPlayer } from './components/voice/VoiceMiniPlayer';
+import { VoiceChannelModal } from './components/voice/VoiceChannelModal';
 import { ProtectedRoute } from './lib/ProtectedRoute';
 
 // Route-based code splitting & Lazy Loading
@@ -53,8 +54,9 @@ export function App() {
               {/* Ambient underground red haze & static grain */}
               <AmbientBackground />
 
-              {/* Persistent Voice In-Call Mini Player */}
+              {/* Persistent Voice In-Call Mini Player & Full Screen Overlay */}
               <VoiceMiniPlayer />
+              <VoiceChannelModal />
 
             {/* Dev-only capability and performance debug badge */}
             <DebugBadge />
