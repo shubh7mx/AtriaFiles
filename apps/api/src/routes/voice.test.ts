@@ -43,18 +43,18 @@ describe('Voice Foundation & General Voice Channel Suite', () => {
     expect(data.enabled).toBe(true);
   });
 
-  it('enforces 3-day account age requirement for voice join', async () => {
-    const youngUser = await createVoiceTestUser(1); // 1 day old (< 3 days)
+  it('permits fresh day-0 users to join voice channels immediately', async () => {
+    const freshUser = await createVoiceTestUser(0); // 0 days old
 
     const res = await app.request('/api/voice/channels/general/join', {
       method: 'POST',
-      headers: { Cookie: youngUser.cookie },
+      headers: { Cookie: freshUser.cookie },
     });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
     const data = (await res.json()) as any;
-    const errorMsg = typeof data.error === 'string' ? data.error : data.error?.message || '';
-    expect(errorMsg).toContain('at least 3 days old');
+    expect(data.ok).toBe(true);
+    expect(data.token).toBeDefined();
   });
 
   it('generates 10-minute audio-only LiveKit token with opaque identity', async () => {

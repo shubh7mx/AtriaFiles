@@ -49,9 +49,19 @@ export function useRoomSocket({
 }: UseRoomSocketOptions) {
   const { user, isAuthenticated } = useAuth();
 
-  const [isConnected] = useState(() => wsManager.getConnected());
+  const [isConnected, setIsConnected] = useState(() => wsManager.getConnected());
   const [onlineCount, setOnlineCount] = useState(1);
   const [typingState, setTypingState] = useState<TypingState>({ handles: [], count: 0 });
+
+  // Subscribe to connection state changes
+  useEffect(() => {
+    const unsubscribe = wsManager.onConnectionChange((connected) => {
+      setIsConnected(connected);
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   // Last typing emit timestamp for leading-edge 3000ms throttle
   const lastTypingEmitRef = useRef<number>(0);
@@ -394,6 +404,27 @@ export function useRoomSocket({
         messageId,
         emoji,
       });
+
+      // Parallel resilient HTTP fallback to guarantee reaction persistence
+      fetch(`/api/rooms/messages/${messageId}/reactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ emoji }),
+      })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data.ok && data.reactions && serverMapRef.current.has(messageId)) {
+            const msg = serverMapRef.current.get(messageId)!;
+            serverMapRef.current.set(messageId, {
+              ...msg,
+              reactions: data.reactions,
+            });
+            syncMessages();
+          }
+        })
+        .catch(() => {});
     },
     [syncMessages],
   );

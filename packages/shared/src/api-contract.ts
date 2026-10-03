@@ -52,6 +52,7 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   { method: 'POST', path: '/api/rooms/:slug/messages', description: 'Post new message to room', authRequired: true },
   { method: 'PATCH', path: '/api/rooms/:slug/messages/:id', description: 'Edit existing message (5m window)', authRequired: true },
   { method: 'DELETE', path: '/api/rooms/:slug/messages/:id', description: 'Soft-delete own message', authRequired: true },
+  { method: 'POST', path: '/api/rooms/messages/:id/reactions', description: 'Toggle reaction on message', authRequired: true },
   { method: 'GET', path: '/api/room-requests/my-requests', description: 'List own requested rooms', authRequired: true },
   { method: 'POST', path: '/api/room-requests', description: 'Submit room request', authRequired: true },
 

@@ -172,15 +172,13 @@ export const StagesView: React.FC = () => {
             size="md"
             leftIcon={<Mic className="w-4 h-4" />}
             onClick={() => handleStartJoinFlow('general', 'General Lounge Voice')}
-            disabled={isInCall || (generalVoiceChannel && !generalVoiceChannel.canJoin)}
+            disabled={isInCall || (generalVoiceChannel ? !generalVoiceChannel.canJoin : false)}
             className="shadow-[0_0_20px_rgba(229,32,47,0.35)] shrink-0"
           >
             {isInCall
               ? 'Connected'
               : generalVoiceChannel && !generalVoiceChannel.canJoin
-                ? generalVoiceChannel.reasonCode === 'ACCOUNT_TOO_NEW'
-                  ? 'Unlocks in 3 days'
-                  : 'Voice unavailable'
+                ? 'Voice unavailable'
                 : 'Join Voice'}
           </Button>
         </div>

@@ -53,6 +53,7 @@ COPY --chown=node:node --from=builder /app/node_modules ./node_modules
 COPY --chown=node:node --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY --chown=node:node --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --chown=node:node --from=builder /app/apps/api/drizzle ./apps/api/drizzle
+COPY --chown=node:node --from=builder /app/apps/web/dist ./apps/web/dist
 
 ENV NODE_ENV=production
 ENV PORT=3000

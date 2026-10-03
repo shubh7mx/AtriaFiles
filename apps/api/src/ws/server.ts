@@ -12,6 +12,7 @@ import {
   rooms,
   roomMembers,
   messages,
+  reactions,
 } from '../db/schema/index.js';
 import { eq, and, sql } from 'drizzle-orm';
 import { hub, moderateText } from '../lib/hub.js';
@@ -289,6 +290,86 @@ export function setupWebSocketServer(server: HttpServerLike) {
           }
 
           hub.setTyping(event.room, user.handle, isTyping);
+          return;
+        }
+
+        // 4b. REACTION TOGGLE
+        if (event.type === 'react') {
+          if (user.status === 'banned') return;
+
+          const existing = await db
+            .select()
+            .from(reactions)
+            .where(
+              and(
+                eq(reactions.userId, user.id),
+                eq(reactions.targetType, 'message'),
+                eq(reactions.targetId, event.messageId),
+                eq(reactions.emoji, event.emoji),
+              ),
+            )
+            .limit(1);
+
+          if (existing.length > 0 && existing[0]) {
+            await db.delete(reactions).where(eq(reactions.id, existing[0].id));
+          } else {
+            await db.insert(reactions).values({
+              userId: user.id,
+              targetType: 'message',
+              targetId: event.messageId,
+              emoji: event.emoji,
+            });
+          }
+
+          // Compute updated reactions summary for message
+          const allTargetReactions = await db
+            .select({
+              emoji: reactions.emoji,
+              userId: reactions.userId,
+            })
+            .from(reactions)
+            .where(and(eq(reactions.targetType, 'message'), eq(reactions.targetId, event.messageId)));
+
+          const summary: Record<string, { count: number; reacted: boolean }> = {
+            heart: { count: 0, reacted: false },
+            fire: { count: 0, reacted: false },
+            laugh: { count: 0, reacted: false },
+            eyes: { count: 0, reacted: false },
+            clap: { count: 0, reacted: false },
+            skull: { count: 0, reacted: false },
+          };
+
+          for (const r of allTargetReactions) {
+            if (summary[r.emoji]) {
+              summary[r.emoji]!.count += 1;
+              if (r.userId === user.id) {
+                summary[r.emoji]!.reacted = true;
+              }
+            }
+          }
+
+          // Broadcast reaction update across room
+          const [msgRecord] = await db
+            .select({ roomId: messages.roomId })
+            .from(messages)
+            .where(eq(messages.id, BigInt(event.messageId)))
+            .limit(1);
+
+          if (msgRecord) {
+            const [roomRecord] = await db
+              .select({ slug: rooms.slug })
+              .from(rooms)
+              .where(eq(rooms.id, msgRecord.roomId))
+              .limit(1);
+
+            if (roomRecord) {
+              hub.broadcast(roomRecord.slug, {
+                type: 'reaction',
+                messageId: event.messageId,
+                reactions: summary as any,
+              });
+            }
+          }
           return;
         }
 
