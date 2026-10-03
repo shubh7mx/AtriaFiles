@@ -10,9 +10,9 @@ export interface UserLinkProps {
 }
 
 /**
- * Universal UserLink:
- * - Desktop: Opens HoverCard on 400ms hover/focus; clicking opens ProfileSheet.
- * - Mobile: Tapping opens ProfileSheet.
+ * Universal UserLink with responsive avatar hover card & mobile profile sheet:
+ * - Desktop: Opens glass hover card on hover / focus.
+ * - Mobile / Touch: Tapping opens clean slide-up profile sheet.
  */
 export const UserLink: React.FC<UserLinkProps> = ({
   handle,
@@ -30,7 +30,7 @@ export const UserLink: React.FC<UserLinkProps> = ({
     if (!showHoverCard) return;
     hoverTimerRef.current = window.setTimeout(() => {
       setIsHovered(true);
-    }, 400);
+    }, 200);
   };
 
   const handleMouseLeave = () => {
@@ -43,8 +43,6 @@ export const UserLink: React.FC<UserLinkProps> = ({
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-
-    // On mobile / tablet or explicit click, open ProfileSheet
     setIsSheetOpen(true);
   };
 
@@ -58,15 +56,15 @@ export const UserLink: React.FC<UserLinkProps> = ({
         <button
           type="button"
           onClick={handleClick}
-          className={`inline-flex items-center gap-1.5 font-mono font-medium text-inherit hover:text-[#E5202F] transition-colors cursor-pointer text-left ${className}`}
+          className={`inline-flex items-center gap-1 font-mono font-medium text-inherit hover:text-[#FF5A66] transition-colors cursor-pointer text-left ${className}`}
         >
           {children || `@${cleanHandle}`}
         </button>
 
-        {/* Desktop 400ms Hover Card */}
+        {/* Desktop Smooth Hover Card Popover */}
         {showHoverCard && isHovered && (
           <div
-            className="absolute bottom-full left-0 mb-2 z-50 w-80 p-4 rounded-2xl bg-[#0D0D14]/95 border border-white/20 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
+            className="absolute bottom-full left-0 mb-2 z-50 w-72 sm:w-80 p-4 rounded-2xl bg-[#0D0D14]/98 border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.9),0_0_24px_rgba(229,32,47,0.2)] backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150"
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
           >
@@ -75,13 +73,13 @@ export const UserLink: React.FC<UserLinkProps> = ({
         )}
       </div>
 
-      {/* Mobile Bottom Sheet Modal */}
+      {/* Mobile Slide-Up Sheet Modal */}
       <SheetModal
         isOpen={isSheetOpen}
         onClose={() => setIsSheetOpen(false)}
-        title={`Profile @${cleanHandle}`}
+        title={`@${cleanHandle}`}
       >
-        <div className="p-4">
+        <div className="p-2 sm:p-4">
           <ProfileCard
             handle={cleanHandle}
             onClose={() => setIsSheetOpen(false)}

@@ -58,6 +58,45 @@ html[data-perf="lite"] .spinner-spin {
   box-shadow: 0 0 0 1px var(--accent), 0 0 12px var(--accent-glow) !important;
 }
 
+/* Page Layout & Container Responsive Utilities (Maximizes mobile real estate) */
+.page-container-pad {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .page-container-pad {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-container-pad {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+.max-page-width {
+  max-width: 960px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.max-text-width {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.max-form-width {
+  max-width: 440px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 /* Custom Thin Scrollbar */
 * {
   scrollbar-width: thin;
