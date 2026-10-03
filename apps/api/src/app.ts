@@ -28,6 +28,7 @@ import { adminRouter } from './routes/admin-panel.js';
 import { grievanceRouter } from './routes/grievance.js';
 import { feedbackRouter } from './routes/feedback.js';
 import { voiceRouter } from './routes/voice.js';
+import { stagesRouter } from './routes/stages.js';
 
 export function createApp() {
   const app = new Hono();
@@ -93,6 +94,7 @@ export function createApp() {
   app.route('/api/reports', grievanceRouter);
   app.route('/api/feedback', feedbackRouter);
   app.route('/api/voice', voiceRouter);
+  app.route('/api/stages', stagesRouter);
 
   // Top-level 404 for unmatched /api routes
   app.notFound((c) => {

@@ -28,6 +28,9 @@ import {
   reactionTargetTypeEnum,
   collabStatusEnum,
   feedbackStatusEnum,
+  stageStatusEnum,
+  stageModStatusEnum,
+  stageQuestionStatusEnum,
   reportReasonEnum,
   reportStatusEnum,
   roomRequestStatusEnum,
@@ -963,5 +966,145 @@ export const voiceReports = pgTable(
   (table) => [
     index('voice_reports_channel_idx').on(table.channelSlug),
     index('voice_reports_status_idx').on(table.status),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 32. Stages (Scheduled & Live Audio Events)
+// ---------------------------------------------------------------------------
+export const stages = pgTable(
+  'stages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    hostId: uuid('host_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: varchar('title', { length: 80 }).notNull(),
+    description: text('description').notNull().default(''),
+    category: varchar('category', { length: 64 }).notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    durationMinutes: integer('duration_minutes').notNull().default(60),
+    expectedSize: integer('expected_size').notNull().default(20),
+    maxSpeakers: integer('max_speakers').notNull().default(8),
+    allowQuestions: boolean('allow_questions').notNull().default(true),
+    facultyAllowed: boolean('faculty_allowed').notNull().default(true),
+    status: stageStatusEnum('status').notNull().default('pending_review'),
+    adminNote: text('admin_note'),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    peakListeners: integer('peak_listeners').notNull().default(0),
+    speakerCount: integer('speaker_count').notNull().default(1),
+    linkedRoomId: uuid('linked_room_id').references(() => rooms.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('stages_status_starts_at_idx').on(table.status, table.startsAt),
+    index('stages_host_id_idx').on(table.hostId),
+    index('stages_category_idx').on(table.category),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 33. Stage Moderators
+// ---------------------------------------------------------------------------
+export const stageModerators = pgTable(
+  'stage_moderators',
+  {
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => stages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: stageModStatusEnum('status').notNull().default('invited'),
+    invitedAt: timestamp('invited_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.stageId, table.userId] }),
+    index('stage_moderators_user_id_idx').on(table.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 34. Stage Reminders
+// ---------------------------------------------------------------------------
+export const stageReminders = pgTable(
+  'stage_reminders',
+  {
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => stages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.stageId, table.userId] }),
+    index('stage_reminders_user_id_idx').on(table.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 35. Stage Questions (Q&A)
+// ---------------------------------------------------------------------------
+export const stageQuestions = pgTable(
+  'stage_questions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => stages.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    body: varchar('body', { length: 200 }).notNull(),
+    upvotes: integer('upvotes').notNull().default(1),
+    pinned: boolean('pinned').notNull().default(false),
+    status: stageQuestionStatusEnum('status').notNull().default('open'),
+    showHandle: boolean('show_handle').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('stage_questions_stage_status_idx').on(table.stageId, table.status),
+    index('stage_questions_upvotes_idx').on(table.upvotes.desc()),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 36. Stage Bans
+// ---------------------------------------------------------------------------
+export const stageBans = pgTable(
+  'stage_bans',
+  {
+    stageId: uuid('stage_id')
+      .notNull()
+      .references(() => stages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull().default('Removed from stage'),
+    bannedBy: uuid('banned_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.stageId, table.userId] }),
+    index('stage_bans_user_id_idx').on(table.userId),
   ],
 );

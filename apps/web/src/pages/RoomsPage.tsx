@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   Lock,
@@ -26,9 +28,10 @@ import {
   GlowCard,
   PageHeader,
   Eyebrow,
+  Tabs,
 } from '../components/ui';
 import { useActionModals } from '../components/modals/ActionModalProvider';
-import { useQuery } from '@tanstack/react-query';
+import { StagesView } from '../components/voice/StagesView';
 import { type GroupedRoomsResponse, type RoomSummaryDto } from '@atrifiles/shared';
 
 function getRoomIconComponent(iconName?: string) {
@@ -56,6 +59,7 @@ function getRoomIconComponent(iconName?: string) {
 
 export function RoomsPage() {
   const { openRequestRoom } = useActionModals();
+  const [activeTab, setActiveTab] = useState<'channels' | 'voice'>('channels');
 
   const { data: groupedRooms, isLoading } = useQuery<GroupedRoomsResponse>({
     queryKey: ['rooms', 'grouped'],
@@ -72,12 +76,12 @@ export function RoomsPage() {
       <AmbientBackground intensity="low" />
 
       <Page maxWidth="960" className="relative z-10">
-        <Stack gap={32}>
+        <Stack gap={28}>
           {/* Header */}
           <PageHeader
             eyebrow="CAMPUS SPACES"
-            title="Rooms & Channels"
-            description="Explore categorized campus discussions or request a dedicated channel."
+            title="Rooms &amp; Stages"
+            description="Explore text channels, drop-in voice rooms, and scheduled audio stages."
             actions={
               <Button
                 variant="outline"
@@ -90,8 +94,19 @@ export function RoomsPage() {
             }
           />
 
-          {/* Room Categories */}
-          {isLoading ? (
+          {/* Tab Switcher: Channels vs Voice Stages */}
+          <Tabs
+            items={[
+              { id: 'channels', label: 'Text Channels' },
+              { id: 'voice', label: 'Voice & Stages' },
+            ]}
+            activeId={activeTab}
+            onChange={(id) => setActiveTab(id as any)}
+          />
+
+          {activeTab === 'voice' ? (
+            <StagesView />
+          ) : isLoading ? (
             <Stack gap={24}>
               {[1, 2, 3].map((cat) => (
                 <div key={cat} className="flex flex-col gap-3">
@@ -137,7 +152,7 @@ export function RoomsPage() {
                                   <Icon
                                     icon={ArrowRight}
                                     size={16}
-                                    className="text-[#8E8E9A] group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 mt-1"
+                                    className="text-[#8E8E9A] group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 mt-3"
                                   />
                                 </Cluster>
                               </GlowCard>

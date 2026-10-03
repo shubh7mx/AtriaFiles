@@ -30,6 +30,31 @@ export const feedbackStatusEnum = pgEnum('feedback_status', [
   'wont_fix',
 ]);
 
+export const stageStatusEnum = pgEnum('stage_status', [
+  'draft',
+  'pending_review',
+  'changes_requested',
+  'approved',
+  'live',
+  'ended',
+  'cancelled',
+  'rejected',
+  'expired',
+]);
+
+export const stageModStatusEnum = pgEnum('stage_mod_status', [
+  'invited',
+  'accepted',
+  'declined',
+]);
+
+export const stageQuestionStatusEnum = pgEnum('stage_question_status', [
+  'open',
+  'pinned',
+  'answered',
+  'hidden',
+]);
+
 export const roomTypeEnum = pgEnum('room_type', [
   'chat',
   'cards_confession',

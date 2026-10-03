@@ -13,3 +13,4 @@ export * from './share-and-reports.js';
 export * from './avatar/index.js';
 export * from './identity/index.js';
 export * from './admin/index.js';
+export * from './stages.js';
