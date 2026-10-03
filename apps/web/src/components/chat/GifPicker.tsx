@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Sparkles, X, Image } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
 
 export interface GifPickerProps {

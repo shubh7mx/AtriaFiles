@@ -17,9 +17,9 @@ const clientLogSchema = z.object({
 interface ClientLogEntry {
   id: string;
   route: string;
-  status?: number;
-  errorCode?: string;
-  message?: string;
+  status?: number | undefined;
+  errorCode?: string | undefined;
+  message?: string | undefined;
   appVersion: string;
   timestamp: string;
 }
@@ -45,9 +45,9 @@ clientLogRouter.post('/', async (c) => {
   const entry: ClientLogEntry = {
     id: Math.random().toString(36).substring(2, 9),
     route,
-    status,
-    errorCode,
-    message,
+    status: status ?? undefined,
+    errorCode: errorCode ?? undefined,
+    message: message ?? undefined,
     appVersion,
     timestamp: new Date().toISOString(),
   };

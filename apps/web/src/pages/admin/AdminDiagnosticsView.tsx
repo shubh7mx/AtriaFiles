@@ -1,17 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Activity,
-  CheckCircle2,
-  XCircle,
   Database,
   Radio,
   Mail,
-  HardDrive,
-  Cpu,
   RefreshCw,
   Play,
-  Volume2,
   Layers,
 } from 'lucide-react';
 import {
@@ -22,10 +16,7 @@ import {
   Page,
   Section,
   Stack,
-  Cluster,
-  Text,
   PageHeader,
-  Eyebrow,
 } from '../../components/ui';
 
 export function AdminDiagnosticsView() {
