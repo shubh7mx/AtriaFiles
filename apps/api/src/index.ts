@@ -1,0 +1,34 @@
+import { createServer } from 'node:http';
+import { getRequestListener } from '@hono/node-server';
+import { createApp } from './app.js';
+import { env } from './config.js';
+import { setupWebSocketServer } from './ws/server.js';
+
+const app = createApp();
+
+// Create raw Node.js HTTP server with Hono request listener
+const requestListener = getRequestListener(app.fetch);
+const server = createServer(requestListener);
+
+// Wire WebSocket server
+setupWebSocketServer(server);
+
+server.listen(env.PORT, () => {
+  console.log(
+    `[api] AtriaFiles API listening on port ${env.PORT} (env: ${env.NODE_ENV})`,
+  );
+  console.log(`[api] CORS allowed origin: ${env.WEB_ORIGIN}`);
+  console.log(`[api] WebSocket server ready on /ws`);
+});
+
+// Graceful shutdown on SIGTERM / SIGINT so open connections close cleanly.
+function handleShutdown(signal: string) {
+  console.log(`[api] Received ${signal} — shutting down gracefully...`);
+  server.close(() => {
+    console.log('[api] Server closed.');
+    process.exit(0);
+  });
+}
+
+process.on('SIGTERM', () => handleShutdown('SIGTERM'));
+process.on('SIGINT', () => handleShutdown('SIGINT'));

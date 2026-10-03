@@ -1,0 +1,419 @@
+@import "tailwindcss";
+
+/* --------------------------------------------------------------------------
+   Self-hosted fonts via @fontsource (Zero external network calls)
+   -------------------------------------------------------------------------- */
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/600.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "./loader-styles.css";
+
+/* --------------------------------------------------------------------------
+   Design Tokens (Underground Private Terminal: Red Accent + Dark Glass)
+   Strict Token-based Scales (16px base rem)
+   -------------------------------------------------------------------------- */
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Semantic Type Scale (rem) */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-title-sm: 1.125rem;
+  --text-title-sm--line-height: 1.625rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-h1: 1.5rem;
+  --text-h1--line-height: 2rem;
+  --text-h1-md: 2rem;
+  --text-h1-md--line-height: 2.5rem;
+  --text-display: clamp(2.25rem, 6vw, 4rem);
+  --text-display--line-height: 1.05;
+
+  /* 4px Multiples Spacing Scale (rem) */
+  --spacing-1: 0.25rem; /* 4px */
+  --spacing-2: 0.5rem;  /* 8px */
+  --spacing-3: 0.75rem; /* 12px */
+  --spacing-4: 1rem;    /* 16px */
+  --spacing-6: 1.5rem;  /* 24px */
+  --spacing-8: 2rem;    /* 32px */
+  --spacing-12: 3rem;   /* 48px */
+  --spacing-16: 4rem;   /* 64px */
+
+  /* Standard Border Radii (8px, 12px, 20px) */
+  --radius-sm: 0.5rem;   /* 8px */
+  --radius-md: 0.75rem;  /* 12px */
+  --radius-lg: 1.25rem;  /* 20px */
+  --radius-full: 9999px;
+
+  /* Standard Control Heights (36px, 44px, 52px) */
+  --height-sm: 2.25rem; /* 36px */
+  --height-md: 2.75rem; /* 44px */
+  --height-lg: 3.25rem; /* 52px */
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Canvas & Backgrounds */
+  --bg-app: #07070a;
+  --bg-app-elevated: #0d0d12;
+  --bg-app-subtle: #121218;
+
+  /* Typography Fonts */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Neutral Text Tokens (AA 4.5:1 on #07070A) */
+  --text-primary: #ececf1;
+  --text-secondary: #c4c4d0;
+  --text-muted: #8e8e9a;
+  --text-faint: #4e4e5a;
+
+  /* Accent (Red #E5202F) */
+  --accent: #e5202f;
+  --accent-hover: #ff3b47;
+  --accent-deep: #a3001a;
+  --accent-text: #ff5a66; /* AA 4.5:1 compliant text/icons on dark */
+  --accent-glow: rgba(229, 32, 47, 0.18);
+  --accent-glow-strong: rgba(229, 32, 47, 0.45);
+
+  /* Status Tokens */
+  --status-success: #30d158;
+  --status-warning: #ffd60a;
+  --status-danger: #e5202f;
+  --status-info: #5e9eff;
+
+  /* Glass Elevation Overlays */
+  --glass-bg-base: rgba(13, 13, 18, 0.75);
+  --glass-bg-elevated: rgba(18, 18, 24, 0.85);
+  --glass-bg-overlay: rgba(24, 24, 32, 0.95);
+  --glass-border-subtle: rgba(255, 255, 255, 0.08);
+  --glass-border-medium: rgba(255, 255, 255, 0.14);
+  --glass-border-strong: rgba(255, 255, 255, 0.22);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+
+  /* Motion Timing */
+  --duration-instant: 50ms;
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 280ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* --------------------------------------------------------------------------
+   Reset & Baseline
+   -------------------------------------------------------------------------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Word wrap and min-w-0 for flex/grid children containing text */
+p, span, h1, h2, h3, h4, h5, h6, a, label, li, blockquote {
+  overflow-wrap: anywhere;
+}
+
+img, video, canvas, svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* --------------------------------------------------------------------------
+   Type Scale Utilities (Matching token specifications)
+   -------------------------------------------------------------------------- */
+.type-caption {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.type-ui {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.type-body {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.type-title-sm {
+  font-size: 1.125rem;
+  line-height: 1.625rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.type-title {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.type-h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+@media (min-width: 768px) {
+  .type-h1 {
+    font-size: 2rem;
+    line-height: 2.5rem;
+  }
+}
+
+.type-display {
+  font-size: clamp(2.25rem, 6vw, 4rem);
+  line-height: 1.05;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* ONE standard section-label style across the entire app */
+.section-label {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.section-label-accent {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-text);
+}
+
+.field-label {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* --------------------------------------------------------------------------
+   Layout Width & Padding Utilities
+   -------------------------------------------------------------------------- */
+.max-page-width {
+  max-width: 60rem; /* 960px */
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.max-text-width {
+  max-width: 45rem; /* 720px */
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.max-form-width {
+  max-width: 27.5rem; /* 440px */
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.page-container-pad {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 768px) {
+  .page-container-pad {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .page-container-pad {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   AppLayout CSS Grid Shell (100dvh + 100vh fallback)
+   -------------------------------------------------------------------------- */
+.app-grid-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--bg-app);
+}
+
+@supports not (height: 100dvh) {
+  .app-grid-shell {
+    height: 100vh;
+  }
+}
+
+.body-locked-app {
+  overflow: hidden !important;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* --------------------------------------------------------------------------
+   Glass & Redacted Utilities
+   -------------------------------------------------------------------------- */
+.glass-elevation-1 {
+  background: var(--glass-bg-base);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border-subtle);
+  box-shadow: var(--glass-highlight), 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.glass-elevation-2 {
+  background: var(--glass-bg-elevated);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border-medium);
+  box-shadow: var(--glass-highlight), 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.glass-elevation-3 {
+  background: var(--glass-bg-overlay);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: var(--glass-highlight), 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 16px var(--accent-glow);
+}
+
+.redacted-bar {
+  background-color: var(--bg-app-subtle);
+  color: transparent;
+  user-select: none;
+  cursor: pointer;
+  position: relative;
+  border-radius: var(--radius-sm);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+/* Accessible Red Focus Ring */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  transition: outline-color var(--duration-fast) var(--ease-out);
+}
+
+/* Single clean focus ring for input elements */
+.single-input-focus:focus,
+.single-input-focus:focus-visible {
+  outline: none !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px var(--accent), 0 0 12px var(--accent-glow) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Reduced Motion
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion-forced="true"]) *,
+  html:not([data-motion-forced="true"]) *::before,
+  html:not([data-motion-forced="true"]) *::after {
+    animation-duration: 0.08s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.08s !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Custom Thin Scrollbar (6px, rounded, low contrast, fades in on scroll/hover)
+   -------------------------------------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:double-button,
+.custom-thin-scrollbar::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+  transition: background 180ms ease;
+}
+
+*:hover::-webkit-scrollbar-thumb,
+*:focus-within::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.custom-thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-gutter: stable;
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-thin-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+.custom-thin-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+}

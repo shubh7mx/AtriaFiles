@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-10-02T19:39:31.540Z",
+  "totalAssertions": 700,
+  "passedAssertions": 700,
+  "failedCount": 0,
+  "viewportsTested": [
+    "320x568-se (320x568)",
+    "360x800-android (360x800)",
+    "390x844-iphone14 (390x844)",
+    "412x915-pixel7 (412x915)",
+    "768x1024-ipad-port (768x1024)",
+    "1024x768-ipad-land (1024x768)",
+    "1024x1366-ipad-pro (1024x1366)",
+    "1280x800-laptop (1280x800)",
+    "1440x900-macbook (1440x900)",
+    "1920x1080-fhd (1920x1080)"
+  ],
+  "routesTested": [
+    "/",
+    "/login",
+    "/rules",
+    "/privacy",
+    "/home",
+    "/rooms",
+    "/r/general",
+    "/confessions",
+    "/collab",
+    "/dm",
+    "/me",
+    "/settings",
+    "/requests",
+    "/u/CampusAdmin",
+    "/design"
+  ],
+  "failures": []
+}
