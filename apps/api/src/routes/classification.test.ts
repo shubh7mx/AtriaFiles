@@ -113,5 +113,21 @@ describe('Email Rules & Anonymity Invariants (Master Context)', () => {
       expect(display.shouldDisplay).toBe(false);
       expect(display.tagText).toBeNull();
     });
+
+    it('verifies @atria.edu.in domain is valid and parsed identically to @atria.edu', () => {
+      const email1 = '1at24cs048@atria.edu.in';
+      const email2 = '1at24cs048@atria.edu';
+
+      const res1 = classifyCollegeEmail(email1);
+      const res2 = classifyCollegeEmail(email2);
+
+      expect(res1.isValidDomain).toBe(true);
+      expect(res1.affiliation).toBe('student');
+      expect(res1.cohortYear).toBe(2024);
+      expect(res1.branchCode).toBe('CS');
+      expect(res1.affiliation).toBe(res2.affiliation);
+      expect(res1.cohortYear).toBe(res2.cohortYear);
+      expect(res1.branchCode).toBe(res2.branchCode);
+    });
   });
 });

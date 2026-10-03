@@ -27,7 +27,7 @@ const envSchema = z
     SESSION_SECRET: z.string().min(16).default('dev-only-change-me-session-secret'),
     ALLOWED_EMAIL_DOMAINS: z
       .string()
-      .default('atria.edu,students.atria.edu')
+      .default('atria.edu,students.atria.edu,atria.edu.in')
       .transform((str) =>
         str
           .split(',')

@@ -76,8 +76,13 @@ export function LoginPage() {
     }
 
     const normalized = email.trim().toLowerCase();
-    if (!normalized.endsWith('@atria.edu') && !normalized.endsWith('@students.atria.edu')) {
-      setErrorMsg('Only @atria.edu / @students.atria.edu college email addresses are permitted.');
+    const isAllowedDomain =
+      normalized.endsWith('@atria.edu') ||
+      normalized.endsWith('@students.atria.edu') ||
+      normalized.endsWith('@atria.edu.in');
+
+    if (!isAllowedDomain) {
+      setErrorMsg('Only @atria.edu, @students.atria.edu, or @atria.edu.in email addresses are permitted.');
       return;
     }
 
