@@ -224,7 +224,7 @@ export function SettingsPage() {
               <Stack gap={16}>
                 <div>
                   <Text variant="ui" weight="semibold" className="text-white">
-                    Cryptographic Handle
+                    Pseudonym Handle
                   </Text>
                   <Text variant="caption" muted>
                     Change your anonymous identity once every 7 days. Your old handle is reserved for 30 days.

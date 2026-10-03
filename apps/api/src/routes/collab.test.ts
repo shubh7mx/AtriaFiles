@@ -18,7 +18,6 @@ describe('Collab Board & Private Thread Lifecycle Integration Tests', () => {
         .values({
           emailHash,
           handle: `CollabUser${Math.floor(Math.random() * 10000)}`,
-          avatarSeed: Math.floor(Math.random() * 10000),
           role,
         })
         .returning();

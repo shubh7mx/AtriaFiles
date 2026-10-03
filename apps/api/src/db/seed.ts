@@ -7,7 +7,8 @@ import {
   collabPosts,
   settings,
 } from './schema/index.js';
-import { hashEmail, generateRandomHandle } from '../lib/crypto.js';
+import { hashEmail } from '../lib/crypto.js';
+import { generateDefaultAvatarConfig } from '../lib/avatar-engine.js';
 import { env } from '../config.js';
 import { eq } from 'drizzle-orm';
 
@@ -111,13 +112,12 @@ export async function seedDatabase(options: { closePool?: boolean } = { closePoo
           .limit(1)
       )[0];
       if (!user1) {
-        const { seed } = generateRandomHandle();
         const [created] = await db
           .insert(users)
           .values({
             emailHash: emailHash1,
             handle: 'RedFox42',
-            avatarSeed: seed,
+            avatarConfig: generateDefaultAvatarConfig(),
             role: 'member',
             isDemo: true,
           })
@@ -133,13 +133,12 @@ export async function seedDatabase(options: { closePool?: boolean } = { closePoo
           .limit(1)
       )[0];
       if (!user2) {
-        const { seed } = generateRandomHandle();
         const [created] = await db
           .insert(users)
           .values({
             emailHash: emailHash2,
             handle: 'SilentOtter19',
-            avatarSeed: seed,
+            avatarConfig: generateDefaultAvatarConfig(),
             role: 'member',
             isDemo: true,
           })

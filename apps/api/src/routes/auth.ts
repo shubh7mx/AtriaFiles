@@ -340,7 +340,7 @@ meRouter.get('/', async (c) => {
     authenticated: true,
     user: {
       handle: user.handle,
-      avatarSeed: user.avatarSeed,
+      avatarSeed: (user as any).avatarSeed ?? 0,
       avatarConfig: user.avatarConfig,
       role: user.role,
       rulesAccepted: Boolean(user.rulesAcceptedAt),
@@ -371,13 +371,12 @@ meRouter.post('/accept-rules', requireAuth, async (c) => {
 meRouter.post('/reroll-handle', requireAuth, async (c) => {
   const user = c.get('user')!;
 
-  const { handle: newHandle, seed: newSeed } = generateRandomHandle();
+  const { handle: newHandle } = generateRandomHandle();
 
   const [updated] = await db
     .update(users)
     .set({
       handle: newHandle,
-      avatarSeed: newSeed,
       updatedAt: new Date(),
     })
     .where(eq(users.id, user.id))
@@ -386,6 +385,6 @@ meRouter.post('/reroll-handle', requireAuth, async (c) => {
   return c.json({
     ok: true,
     handle: updated!.handle,
-    avatarSeed: updated!.avatarSeed,
+    avatarSeed: (updated as any).avatarSeed ?? 0,
   });
 });

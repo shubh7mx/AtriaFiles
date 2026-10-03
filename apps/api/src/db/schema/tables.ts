@@ -598,7 +598,7 @@ export const reports = pgTable(
     details: text('details'),
     contextSnapshot: jsonb('context_snapshot').notNull().default({}),
     reporterWeight: integer('reporter_weight').notNull().default(100), // Scaled 50 to 150 (0.5 to 1.5)
-    status: reportStatusEnum('status').notNull().default('pending'),
+    status: reportStatusEnum('status').notNull().default('open'),
     decidedBy: uuid('decided_by').references(() => users.id, {
       onDelete: 'set null',
     }),

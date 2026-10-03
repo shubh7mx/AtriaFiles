@@ -67,7 +67,6 @@ describe('Auth & Privacy Integration Tests', () => {
       .values({
         emailHash: bannedHash,
         handle: 'BannedCheater99',
-        avatarSeed: 99,
         role: 'member',
         status: 'banned',
       })

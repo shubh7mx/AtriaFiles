@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createApp } from '../app.js';
 import { db } from '../db/connection.js';
-import { users, modActions, inviteBatches, settings } from '../db/schema/index.js';
+import { users, modActions } from '../db/schema/index.js';
 import { hashEmail } from '../lib/crypto.js';
 
 describe('Admin Panel Security & Moderation Flow', () => {
@@ -23,10 +23,12 @@ describe('Admin Panel Security & Moderation Flow', () => {
       })
       .returning();
 
+    expect(adminUser).toBeDefined();
+
     const [action] = await db
       .insert(modActions)
       .values({
-        actorId: adminUser.id,
+        actorId: adminUser!.id,
         action: 'test_audit_entry',
         targetType: 'system',
         targetId: 'test',
@@ -34,8 +36,9 @@ describe('Admin Panel Security & Moderation Flow', () => {
       })
       .returning();
 
-    expect(action.id).toBeDefined();
-    expect(action.action).toBe('test_audit_entry');
+    expect(action).toBeDefined();
+    expect(action!.id).toBeDefined();
+    expect(action!.action).toBe('test_audit_entry');
   });
 
   it('enforces fresh re-auth token guard on sensitive lockdown switch', async () => {

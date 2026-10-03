@@ -43,7 +43,7 @@ const STATIC_ITEMS: QuickSwitcherItem[] = [
   {
     type: 'page',
     title: 'Confessions Stream',
-    subtitle: '100% anonymous campus secrets and stories',
+    subtitle: 'Anonymous campus secrets and stories',
     href: '/confessions',
     icon: Flame,
     tag: 'Pages',

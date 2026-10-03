@@ -3,6 +3,7 @@ import { createApp } from '../app.js';
 import { db } from '../db/connection.js';
 import { users, otpCodes } from '../db/schema/index.js';
 import { hashEmail, hashSecret } from '../lib/crypto.js';
+import { eq } from 'drizzle-orm';
 
 describe('Auth Persistence & Rules Acceptance Lifecycle', () => {
   const app = createApp();
@@ -35,8 +36,8 @@ describe('Auth Persistence & Rules Acceptance Lifecycle', () => {
     const initialHandle = body1.user.handle;
 
     // 2. Accept Rules on the Account
-    const [dbUser] = await db.select().from(users).where(users.emailHash.eq(emailHash)).limit(1);
-    await db.update(users).set({ rulesAcceptedAt: new Date() }).where(users.id.eq(dbUser!.id));
+    const [dbUser] = await db.select().from(users).where(eq(users.emailHash, emailHash)).limit(1);
+    await db.update(users).set({ rulesAcceptedAt: new Date() }).where(eq(users.id, dbUser!.id));
 
     // 3. Second Login with Same Email
     const code2 = '445566';

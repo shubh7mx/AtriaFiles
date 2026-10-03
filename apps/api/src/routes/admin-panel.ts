@@ -1,28 +1,18 @@
 import { Hono } from 'hono';
-import { eq, and, desc, sql, gte, inArray, isNull } from 'drizzle-orm';
+import { eq, and, desc, sql, gte, isNull } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   reports,
   modActions,
   users,
-  messages,
   confessions,
-  comments,
-  collabPosts,
-  protectedTerms,
   settings,
-  branches,
-  facultyAllowlist,
   inviteBatches,
   contentAppeals,
-  roomRequests,
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { requirePermission, requireFreshReAuth } from '../middlewares/admin-guard.js';
 import { generateInviteCode } from '../lib/invite-engine.js';
-import { hashSecret, hashEmail } from '../lib/crypto.js';
-import { calculateTier } from '../lib/karma-engine.js';
-import { generateDefaultAvatarConfig } from '../lib/avatar-engine.js';
 
 export const adminRouter = new Hono<AppEnv>();
 
@@ -101,8 +91,6 @@ adminRouter.get('/overview', requireAuth, requirePermission('canReviewQueue'), a
 // 2. REVIEW QUEUE: Unified Inbox with Claim Locking
 // ---------------------------------------------------------------------------
 adminRouter.get('/queue/inbox', requireAuth, requirePermission('canReviewQueue'), async (c) => {
-  const user = c.get('user')!;
-
   const [openReports, pendingConfessions, pendingAppeals, unclassifiedUsers] = await Promise.all([
     db
       .select()

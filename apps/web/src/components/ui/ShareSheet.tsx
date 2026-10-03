@@ -65,7 +65,7 @@ export function ShareSheet({ isOpen, onClose, type, id, title = 'Share Operative
       try {
         await navigator.share({
           title: 'AtriaFiles Anonymous Vault',
-          text: 'Verified cryptographic campus file from AtriaFiles.',
+          text: 'Verified campus file from AtriaFiles.',
           url: window.location.origin,
         });
       } catch {

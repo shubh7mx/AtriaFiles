@@ -19,7 +19,6 @@ describe('Admin Rooms, Student Room Requests & Archiver Lifecycle', () => {
         .values({
           emailHash,
           handle: `ReqUser${Math.floor(Math.random() * 100000)}`,
-          avatarSeed: Math.floor(Math.random() * 10000),
           role,
         })
         .returning();

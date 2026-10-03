@@ -627,7 +627,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
             <div>
               <div className="text-sm font-semibold text-white">Post Anonymous Confession</div>
-              <div className="text-xs text-[#8E8E9A]">100% untracked secret or campus tea</div>
+              <div className="text-xs text-[#8E8E9A]">Secret confession or campus tea</div>
             </div>
           </button>
 

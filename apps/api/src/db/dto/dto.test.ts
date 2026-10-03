@@ -23,15 +23,21 @@ describe('Privacy DTO Mappers (Non-Negotiable Rule 1)', () => {
       rulesAcceptedAt: new Date(),
       handleChangedAt: null,
       lastSeenAt: new Date(),
+      affiliation: 'student' as const,
+      verificationLevel: 'college_email' as const,
+      cohortYear: 2024,
+      branchCode: 'CS',
+      showCohortTag: false,
       createdAt: new Date('2026-10-01T10:00:00Z'),
       updatedAt: new Date('2026-10-01T10:00:00Z'),
     };
 
-    const dto = toPublicUser(rawUser);
+    const dto = toPublicUser(rawUser as any);
 
     expect(dto).toEqual({
       handle: 'RedFox42',
       avatarSeed: 42,
+      avatarConfig: null,
       role: 'member',
       createdAt: '2026-10-01T10:00:00.000Z',
     });

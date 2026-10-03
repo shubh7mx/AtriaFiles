@@ -21,7 +21,8 @@ import type {
 // ---------------------------------------------------------------------------
 export interface PublicUserDto {
   handle: string;
-  avatarSeed: number;
+  avatarSeed?: number | null;
+  avatarConfig?: unknown;
   role: 'member' | 'mod' | 'admin';
   createdAt: string;
 }
@@ -29,7 +30,8 @@ export interface PublicUserDto {
 export function toPublicUser(user: typeof users.$inferSelect): PublicUserDto {
   return {
     handle: user.handle,
-    avatarSeed: user.avatarSeed,
+    avatarSeed: (user as any).avatarSeed ?? 0,
+    avatarConfig: user.avatarConfig,
     role: user.role,
     createdAt: user.createdAt.toISOString(),
   };
