@@ -65,58 +65,54 @@ http://beta.atriafiles.social {
 
     # Gzip and Zstandard compression
     encode zstd gzip
-
-    # Static Assets Long-Term Caching
-    @immutable_assets {
-        path /assets/*
-        path /icons/*
-    }
-    header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
-
-    # HTML and Manifests: No Cache
-    @no_cache_files {
-        path /
-        path /index.html
-        path /manifest.webmanifest
-        path /registerSW.js
-        path /sw.js
-    }
-    header @no_cache_files Cache-Control "no-cache, no-store, must-revalidate"
 }
 
 # 5. Production Domain (https://atriafiles.social)
 https://atriafiles.social {
     import security_and_hardening
 
-    root * /srv/web
-
-    # WebSocket Proxy
-    @websockets {
-        header Connection *Upgrade*
-        header Upgrade websocket
-        path /ws
-    }
-    reverse_proxy @websockets api:3000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
+    # WebSocket Proxy Handler
+    handle /ws {
+        reverse_proxy api:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
-    # API Endpoints Proxy
-    @api {
-        path /api/*
-    }
-    reverse_proxy @api api:3000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
+    # API Endpoints Proxy Handler
+    handle /api/* {
+        reverse_proxy api:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
-    # SPA Client Router Fallback
-    try_files {path} /index.html
-    file_server
+    # Static Web Client Handler
+    handle {
+        root * /srv/web
+
+        @immutable_assets {
+            path /assets/*
+            path /icons/*
+        }
+        header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
+
+        @no_cache_files {
+            path /
+            path /index.html
+            path /manifest.webmanifest
+            path /registerSW.js
+            path /sw.js
+        }
+        header @no_cache_files Cache-Control "no-cache, no-store, must-revalidate"
+
+        try_files {path} /index.html
+        file_server
+    }
 
     log {
         output file /var/log/caddy/production_access.log {
@@ -142,35 +138,48 @@ https://beta.atriafiles.social {
         X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
     }
 
-    root * /srv/web
-
-    # WebSocket Proxy
-    @websockets {
-        header Connection *Upgrade*
-        header Upgrade websocket
-        path /ws
-    }
-    reverse_proxy @websockets api:3000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
+    # WebSocket Proxy Handler
+    handle /ws {
+        reverse_proxy api:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
-    # API Endpoints Proxy
-    @api {
-        path /api/*
-    }
-    reverse_proxy @api api:3000 {
-        header_up Host {host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
+    # API Endpoints Proxy Handler
+    handle /api/* {
+        reverse_proxy api:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
     }
 
-    # SPA Client Router Fallback
-    try_files {path} /index.html
-    file_server
+    # Static Web Client Handler
+    handle {
+        root * /srv/web
+
+        @immutable_assets {
+            path /assets/*
+            path /icons/*
+        }
+        header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
+
+        @no_cache_files {
+            path /
+            path /index.html
+            path /manifest.webmanifest
+            path /registerSW.js
+            path /sw.js
+        }
+        header @no_cache_files Cache-Control "no-cache, no-store, must-revalidate"
+
+        try_files {path} /index.html
+        file_server
+    }
 
     log {
         output file /var/log/caddy/beta_access.log {
