@@ -46,8 +46,11 @@ export function createApp() {
     const rawHost = c.req.header('host') || '';
     const host = rawHost.split(':')[0]?.toLowerCase() || '';
 
+    // Allow internal loopback hosts (for Docker healthchecks and container networking)
+    const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === 'api';
+
     // If host header is provided, validate against ALLOWED_HOSTS (421 Misdirected Request)
-    if (host && !env.ALLOWED_HOSTS.includes(host)) {
+    if (host && !isLoopback && !env.ALLOWED_HOSTS.includes(host)) {
       return c.text('Misdirected Request', 421);
     }
 
