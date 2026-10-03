@@ -8,7 +8,6 @@ import {
   Radio,
   Volume2,
   VolumeX,
-  Volume1,
 } from 'lucide-react';
 import { useVoice } from '../../lib/voiceContext';
 import { type VoiceParticipant } from '../../lib/voiceStore';

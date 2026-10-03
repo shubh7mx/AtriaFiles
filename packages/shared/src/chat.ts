@@ -157,6 +157,17 @@ export const wsServerEventSchema = z.discriminatedUnion('type', [
     count: z.number(),
   }),
   z.object({
+    type: z.literal('voice_presence'),
+    channelSlug: z.string(),
+    count: z.number(),
+    samples: z.array(
+      z.object({
+        handle: z.string(),
+        avatarConfig: z.any().optional(),
+      }),
+    ).default([]),
+  }),
+  z.object({
     type: z.literal('ack'),
     tempId: z.string().optional(),
     clientMsgId: z.string().optional(),
