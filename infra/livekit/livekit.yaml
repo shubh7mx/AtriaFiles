@@ -8,11 +8,6 @@ rtc:
   port_range_end: 50100
   use_external_ip: false
 
-audio:
-  codec: opus
-  bitrate: 24000
-  dtx: true
-
 room:
   auto_create: true
   empty_timeout: 300
