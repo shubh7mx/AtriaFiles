@@ -31,10 +31,11 @@ import {
   stageStatusEnum,
   stageModStatusEnum,
   stageQuestionStatusEnum,
+  pairRequestStatusEnum,
+  pairStatusEnum,
   reportReasonEnum,
   reportStatusEnum,
   roomRequestStatusEnum,
-  dmRequestStatusEnum,
   protectedTermKindEnum,
 } from './enums.js';
 
@@ -753,10 +754,10 @@ export const roomRequests = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// 23. DM Requests
+// 23. Pair Requests (Replaces DM Requests)
 // ---------------------------------------------------------------------------
-export const dmRequests = pgTable(
-  'dm_requests',
+export const pairRequests = pgTable(
+  'pair_requests',
   {
     id: uuid('id').defaultRandom().primaryKey(),
     fromUserId: uuid('from_user_id')
@@ -765,18 +766,49 @@ export const dmRequests = pgTable(
     toUserId: uuid('to_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    status: dmRequestStatusEnum('status').notNull().default('pending'),
-    roomId: uuid('room_id').references(() => rooms.id, {
-      onDelete: 'set null',
-    }),
+    status: pairRequestStatusEnum('status').notNull().default('pending'),
+    sourceRoomId: uuid('source_room_id').references(() => rooms.id, { onDelete: 'set null' }),
+    sourceMessageId: bigint('source_message_id', { mode: 'bigint' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP + INTERVAL '30 days'`),
+  },
+  (table) => [
+    index('pair_requests_from_to_idx').on(table.fromUserId, table.toUserId),
+    index('pair_requests_to_status_idx').on(table.toUserId, table.status),
+    index('pair_requests_expires_at_idx').on(table.expiresAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 23b. Pairs (Active Pairings)
+// ---------------------------------------------------------------------------
+export const pairs = pgTable(
+  'pairs',
+  {
+    userLow: uuid('user_low')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userHigh: uuid('user_high')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    threadId: uuid('thread_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    status: pairStatusEnum('status').notNull().default('active'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
   },
   (table) => [
-    index('dm_requests_from_to_idx').on(table.fromUserId, table.toUserId),
-    index('dm_requests_to_user_status_idx').on(table.toUserId, table.status),
-    index('dm_requests_room_id_idx').on(table.roomId),
+    primaryKey({ columns: [table.userLow, table.userHigh] }),
+    index('pairs_user_low_idx').on(table.userLow),
+    index('pairs_user_high_idx').on(table.userHigh),
+    index('pairs_thread_id_idx').on(table.threadId),
   ],
 );
 

@@ -43,6 +43,7 @@ export const dmConversationDtoSchema = z.object({
 export type DmConversationDto = z.infer<typeof dmConversationDtoSchema>;
 
 export const blockUserSchema = z.object({
+  targetUserId: z.string().uuid().optional(),
   targetHandle: z.string().optional(),
   dmRequestId: z.string().uuid().optional(),
   roomId: z.string().uuid().optional(),

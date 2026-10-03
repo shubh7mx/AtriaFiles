@@ -123,6 +123,19 @@ export const dmRequestStatusEnum = pgEnum('dm_request_status', [
   'blocked',
 ]);
 
+export const pairRequestStatusEnum = pgEnum('pair_request_status', [
+  'pending',
+  'accepted',
+  'declined',
+  'cancelled',
+  'expired',
+]);
+
+export const pairStatusEnum = pgEnum('pair_status', [
+  'active',
+  'unpaired',
+]);
+
 export const protectedTermKindEnum = pgEnum('protected_term_kind', [
   'name',
   'banned_word',

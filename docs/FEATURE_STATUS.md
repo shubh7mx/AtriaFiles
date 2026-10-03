@@ -1,6 +1,6 @@
 # AtriaFiles Feature Status & Verification Matrix
 
-*Generated automatically on 2026-10-03T08:53:03.051Z via `npm run verify:all`.*
+*Generated automatically on 2026-10-03T09:28:14.828Z via `npm run verify:all`.*
 
 | Category | Feature | API Endpoint(s) | UI Route | Automated Test Suite | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |

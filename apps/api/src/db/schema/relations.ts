@@ -13,10 +13,11 @@ import {
   feedbackPosts,
   feedbackVotes,
   feedbackComments,
+  pairRequests,
+  pairs,
   reports,
   modActions,
   roomRequests,
-  dmRequests,
   notifications,
   roomReads,
 } from './tables.js';
@@ -108,19 +109,30 @@ export const collabMembersRelations = relations(collabMembers, ({ one }) => ({
   }),
 }));
 
-export const dmRequestsRelations = relations(dmRequests, ({ one }) => ({
+export const pairRequestsRelations = relations(pairRequests, ({ one }) => ({
   fromUser: one(users, {
-    fields: [dmRequests.fromUserId],
+    fields: [pairRequests.fromUserId],
     references: [users.id],
-    relationName: 'dm_sent',
+    relationName: 'pair_req_sent',
   }),
   toUser: one(users, {
-    fields: [dmRequests.toUserId],
+    fields: [pairRequests.toUserId],
     references: [users.id],
-    relationName: 'dm_received',
+    relationName: 'pair_req_received',
   }),
-  room: one(rooms, {
-    fields: [dmRequests.roomId],
+}));
+
+export const pairsRelations = relations(pairs, ({ one }) => ({
+  lowUser: one(users, {
+    fields: [pairs.userLow],
+    references: [users.id],
+  }),
+  highUser: one(users, {
+    fields: [pairs.userHigh],
+    references: [users.id],
+  }),
+  thread: one(rooms, {
+    fields: [pairs.threadId],
     references: [rooms.id],
   }),
 }));

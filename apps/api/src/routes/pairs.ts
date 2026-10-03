@@ -1,0 +1,402 @@
+import { Hono } from 'hono';
+import crypto from 'node:crypto';
+import { eq, and, desc, gte, inArray, or } from 'drizzle-orm';
+import { db } from '../db/connection.js';
+import {
+  pairRequests,
+  pairs,
+  users,
+  rooms,
+  roomMembers,
+  messages,
+  blocks,
+  notifications,
+  userStats,
+} from '../db/schema/index.js';
+import { requireAuth, type AppEnv } from '../middlewares/auth.js';
+import { sendPairRequestSchema, type PairRequestDto, type PairDto } from '@atrifiles/shared';
+
+export const pairsRouter = new Hono<AppEnv>();
+
+pairsRouter.use('*', requireAuth);
+
+/**
+ * GET /api/pairs/incoming
+ * Lists pending incoming pair requests with quoted message snippets.
+ */
+pairsRouter.get('/incoming', async (c) => {
+  const user = c.get('user')!;
+
+  const rows = await db
+    .select({
+      id: pairRequests.id,
+      fromUserId: pairRequests.fromUserId,
+      fromUserHandle: users.handle,
+      fromUserAvatarConfig: users.avatarConfig,
+      fromUserRole: users.role,
+      sourceRoomId: pairRequests.sourceRoomId,
+      sourceMessageId: pairRequests.sourceMessageId,
+      status: pairRequests.status,
+      createdAt: pairRequests.createdAt,
+    })
+    .from(pairRequests)
+    .innerJoin(users, eq(pairRequests.fromUserId, users.id))
+    .where(and(eq(pairRequests.toUserId, user.id), eq(pairRequests.status, 'pending')))
+    .orderBy(desc(pairRequests.createdAt));
+
+  const dtos: PairRequestDto[] = [];
+  for (const r of rows) {
+    let snippet: string | null = null;
+    let roomSlug: string | null = null;
+
+    if (r.sourceMessageId) {
+      const [msg] = await db
+        .select({ body: messages.body, roomId: messages.roomId })
+        .from(messages)
+        .where(eq(messages.id, r.sourceMessageId))
+        .limit(1);
+      if (msg) {
+        snippet = msg.body.slice(0, 100);
+        const [rm] = await db.select({ slug: rooms.slug }).from(rooms).where(eq(rooms.id, msg.roomId)).limit(1);
+        roomSlug = rm?.slug || null;
+      }
+    }
+
+    dtos.push({
+      id: r.id,
+      senderHandle: r.fromUserHandle,
+      senderAvatarConfig: r.fromUserAvatarConfig,
+      senderRole: r.fromUserRole,
+      sourceRoomSlug: roomSlug,
+      sourceMessageSnippet: snippet,
+      status: r.status as any,
+      createdAt: r.createdAt.toISOString(),
+    });
+  }
+
+  return c.json({ ok: true, incoming: dtos });
+});
+
+/**
+ * GET /api/pairs
+ * Lists active pairs with private 1-on-1 thread IDs.
+ */
+pairsRouter.get('/', async (c) => {
+  const user = c.get('user')!;
+
+  const pairRows = await db
+    .select()
+    .from(pairs)
+    .where(and(or(eq(pairs.userLow, user.id), eq(pairs.userHigh, user.id)), eq(pairs.status, 'active')))
+    .orderBy(desc(pairs.createdAt));
+
+  const otherUserIds = pairRows.map((p) => (p.userLow === user.id ? p.userHigh : p.userLow));
+
+  const otherUsersMap = new Map<string, typeof users.$inferSelect>();
+  if (otherUserIds.length > 0) {
+    const otherUsers = await db.select().from(users).where(inArray(users.id, otherUserIds));
+    otherUsers.forEach((u) => otherUsersMap.set(u.id, u));
+  }
+
+  const dtos: PairDto[] = [];
+  for (const p of pairRows) {
+    const otherId = p.userLow === user.id ? p.userHigh : p.userLow;
+    const otherUser = otherUsersMap.get(otherId);
+
+    if (otherUser) {
+      // Fetch last message in thread
+      const [latestMsg] = await db
+        .select({ body: messages.body, createdAt: messages.createdAt })
+        .from(messages)
+        .where(eq(messages.roomId, p.threadId))
+        .orderBy(desc(messages.id))
+        .limit(1);
+
+      dtos.push({
+        threadId: p.threadId,
+        pairedUserHandle: otherUser.handle,
+        pairedUserAvatarConfig: otherUser.avatarConfig,
+        pairedUserRole: otherUser.role,
+        pairedUserAffiliation: otherUser.affiliation,
+        isOnline: false,
+        lastMessageSnippet: latestMsg?.body ? latestMsg.body.slice(0, 80) : null,
+        lastMessageAt: latestMsg?.createdAt ? latestMsg.createdAt.toISOString() : null,
+        createdAt: p.createdAt.toISOString(),
+      });
+    }
+  }
+
+  return c.json({ ok: true, pairs: dtos });
+});
+
+/**
+ * POST /api/pairs/request
+ * Send a Pair request or auto-match if mutual.
+ */
+pairsRouter.post('/request', async (c) => {
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+
+  const parsed = sendPairRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid pair request data' }, 400);
+  }
+
+  const { targetHandle, sourceRoomId, sourceMessageId } = parsed.data;
+
+  // 1. Account age >= 7 days check
+  const accountAgeDays = (Date.now() - user.createdAt.getTime()) / (1000 * 60 * 60 * 24);
+  if (accountAgeDays < 7 && user.role === 'member') {
+    const unlockDays = Math.ceil(7 - accountAgeDays);
+    return c.json({ ok: false, error: `Pairing unlocks in ${unlockDays} days.` }, 403);
+  }
+
+  // 2. Minimum message count >= 20 check
+  const [stats] = await db.select().from(userStats).where(eq(userStats.userId, user.id)).limit(1);
+  if ((stats?.messagesSent || 0) < 20 && user.role === 'member') {
+    return c.json({ ok: false, error: 'Must participate more on campus (20+ messages) before pairing.' }, 403);
+  }
+
+  const [targetUser] = await db.select().from(users).where(eq(users.handle, targetHandle)).limit(1);
+  if (!targetUser) {
+    return c.json({ ok: false, error: 'This profile is not available.' }, 404);
+  }
+
+  if (targetUser.id === user.id) {
+    return c.json({ ok: false, error: 'Cannot pair with yourself.' }, 400);
+  }
+
+  // 3. Affiliation check: Faculty/Staff cannot pair with students
+  const isTargetFaculty = targetUser.affiliation === 'faculty' || targetUser.affiliation === 'staff';
+  const isSenderFaculty = user.affiliation === 'faculty' || user.affiliation === 'staff';
+  if ((isTargetFaculty || isSenderFaculty) && user.role === 'member') {
+    return c.json({ ok: false, error: 'Cannot pair with this account.' }, 403);
+  }
+
+  // 4. Block check (both directions)
+  const [isBlocked] = await db
+    .select()
+    .from(blocks)
+    .where(
+      or(
+        and(eq(blocks.blockerId, user.id), eq(blocks.blockedId, targetUser.id)),
+        and(eq(blocks.blockerId, targetUser.id), eq(blocks.blockedId, user.id)),
+      ),
+    )
+    .limit(1);
+
+  if (isBlocked) {
+    return c.json({ ok: false, error: 'This profile is not available.' }, 404);
+  }
+
+  // 5. Check if already paired
+  const [userLow, userHigh] = user.id < targetUser.id ? [user.id, targetUser.id] : [targetUser.id, user.id];
+  const [existingPair] = await db
+    .select()
+    .from(pairs)
+    .where(and(eq(pairs.userLow, userLow), eq(pairs.userHigh, userHigh), eq(pairs.status, 'active')))
+    .limit(1);
+
+  if (existingPair) {
+    return c.json({ ok: true, threadId: existingPair.threadId, message: 'Already paired.' });
+  }
+
+  // 6. Auto-match check: If target sent you a pending request, accept it automatically
+  const [reciprocalRequest] = await db
+    .select()
+    .from(pairRequests)
+    .where(and(eq(pairRequests.fromUserId, targetUser.id), eq(pairRequests.toUserId, user.id), eq(pairRequests.status, 'pending')))
+    .limit(1);
+
+  if (reciprocalRequest) {
+    // Auto-match and create thread
+    const randomSlug = `dm_${crypto.randomBytes(6).toString('hex')}`;
+    const [thread] = await db
+      .insert(rooms)
+      .values({
+        slug: randomSlug,
+        name: 'Private Pair Thread',
+        type: 'dm',
+        isLocked: false,
+      })
+      .returning();
+
+    await db.insert(roomMembers).values([
+      { roomId: thread!.id, userId: user.id },
+      { roomId: thread!.id, userId: targetUser.id },
+    ]);
+
+    await db.insert(pairs).values({
+      userLow,
+      userHigh,
+      threadId: thread!.id,
+      status: 'active',
+    });
+
+    await db
+      .update(pairRequests)
+      .set({ status: 'accepted', decidedAt: new Date() })
+      .where(eq(pairRequests.id, reciprocalRequest.id));
+
+    await db.insert(notifications).values({
+      userId: targetUser.id,
+      type: 'pair_accepted',
+      payload: { threadId: thread!.id, handle: user.handle },
+    });
+
+    return c.json({ ok: true, autoMatched: true, threadId: thread!.id });
+  }
+
+  // 7. Check 14-day decline cooldown
+  const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+  const [declinedRecent] = await db
+    .select()
+    .from(pairRequests)
+    .where(
+      and(
+        eq(pairRequests.fromUserId, user.id),
+        eq(pairRequests.toUserId, targetUser.id),
+        eq(pairRequests.status, 'declined'),
+        gte(pairRequests.decidedAt, fourteenDaysAgo),
+      ),
+    )
+    .limit(1);
+
+  if (declinedRecent) {
+    return c.json({ ok: false, error: 'You cannot send a pair request to this person right now.' }, 403);
+  }
+
+  // 8. Create pair request
+  const [createdReq] = await db
+    .insert(pairRequests)
+    .values({
+      fromUserId: user.id,
+      toUserId: targetUser.id,
+      sourceRoomId: sourceRoomId || null,
+      sourceMessageId: sourceMessageId ? BigInt(sourceMessageId) : null,
+      status: 'pending',
+    })
+    .returning();
+
+  await db.insert(notifications).values({
+    userId: targetUser.id,
+    type: 'pair_request',
+    payload: { requestId: createdReq!.id, senderHandle: user.handle },
+  });
+
+  return c.json({ ok: true, requestId: createdReq!.id, message: 'Pair request sent.' }, 201);
+});
+
+/**
+ * POST /api/pairs/:id/accept
+ * Accept incoming pair request and create private DM thread.
+ */
+pairsRouter.post('/:id/accept', async (c) => {
+  const requestId = c.req.param('id');
+  const user = c.get('user')!;
+
+  const [req] = await db.select().from(pairRequests).where(eq(pairRequests.id, requestId)).limit(1);
+  if (!req || req.toUserId !== user.id) {
+    return c.json({ ok: false, error: 'Pair request not found' }, 404);
+  }
+
+  const [userLow, userHigh] = user.id < req.fromUserId ? [user.id, req.fromUserId] : [req.fromUserId, user.id];
+
+  const randomSlug = `dm_${crypto.randomBytes(6).toString('hex')}`;
+  const [thread] = await db
+    .insert(rooms)
+    .values({
+      slug: randomSlug,
+      name: 'Private Pair Thread',
+      type: 'dm',
+      isLocked: false,
+    })
+    .returning();
+
+  await db.insert(roomMembers).values([
+    { roomId: thread!.id, userId: user.id },
+    { roomId: thread!.id, userId: req.fromUserId },
+  ]);
+
+  await db.insert(pairs).values({
+    userLow,
+    userHigh,
+    threadId: thread!.id,
+    status: 'active',
+  });
+
+  await db
+    .update(pairRequests)
+    .set({ status: 'accepted', decidedAt: new Date() })
+    .where(eq(pairRequests.id, requestId));
+
+  await db.insert(notifications).values({
+    userId: req.fromUserId,
+    type: 'pair_accepted',
+    payload: { threadId: thread!.id, handle: user.handle },
+  });
+
+  return c.json({ ok: true, threadId: thread!.id });
+});
+
+/**
+ * POST /api/pairs/:id/decline
+ * Silent decline: sender still sees pending until expiry, no notification sent.
+ */
+pairsRouter.post('/:id/decline', async (c) => {
+  const requestId = c.req.param('id');
+  const user = c.get('user')!;
+
+  await db
+    .update(pairRequests)
+    .set({ status: 'declined', decidedAt: new Date() })
+    .where(and(eq(pairRequests.id, requestId), eq(pairRequests.toUserId, user.id)));
+
+  return c.json({ ok: true });
+});
+
+/**
+ * POST /api/pairs/:id/cancel
+ * Sender cancels pending request.
+ */
+pairsRouter.post('/:id/cancel', async (c) => {
+  const requestId = c.req.param('id');
+  const user = c.get('user')!;
+
+  await db
+    .update(pairRequests)
+    .set({ status: 'cancelled', decidedAt: new Date() })
+    .where(and(eq(pairRequests.id, requestId), eq(pairRequests.fromUserId, user.id)));
+
+  return c.json({ ok: true });
+});
+
+/**
+ * POST /api/pairs/unpair
+ * Unpairs active connection and marks thread read-only.
+ */
+pairsRouter.post('/unpair', async (c) => {
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+  const { threadId } = body;
+
+  const [pairRecord] = await db
+    .select()
+    .from(pairs)
+    .where(and(eq(pairs.threadId, threadId), or(eq(pairs.userLow, user.id), eq(pairs.userHigh, user.id))))
+    .limit(1);
+
+  if (!pairRecord) {
+    return c.json({ ok: false, error: 'Active pair not found' }, 404);
+  }
+
+  await db
+    .update(pairs)
+    .set({ status: 'unpaired' })
+    .where(and(eq(pairs.userLow, pairRecord.userLow), eq(pairs.userHigh, pairRecord.userHigh)));
+
+  // Lock room to make read-only
+  await db.update(rooms).set({ isLocked: true }).where(eq(rooms.id, threadId));
+
+  return c.json({ ok: true, message: 'Unpaired successfully' });
+});

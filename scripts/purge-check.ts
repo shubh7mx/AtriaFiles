@@ -29,6 +29,11 @@ function scanFile(filePath: string): boolean {
     return true;
   }
 
+  // Permitted coming-soon registry and UI wrapper
+  if (filePath.includes('coming-soon.ts') || filePath.includes('ComingSoon.tsx')) {
+    return true;
+  }
+
   const content = fs.readFileSync(filePath, 'utf-8');
   let clean = true;
 
