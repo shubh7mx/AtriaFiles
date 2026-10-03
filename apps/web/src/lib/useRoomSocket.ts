@@ -302,14 +302,54 @@ export function useRoomSocket({
         tempId: clientMsgId,
       });
 
-      // 5s optimistic timeout fallback
+      // Parallel resilient HTTP fallback to guarantee delivery
+      fetch(`/api/rooms/${roomSlug}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          body: body.trim(),
+          replyToId: replyTo?.id || null,
+          clientMsgId,
+          tempId: clientMsgId,
+        }),
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            throw new Error(errJson.error || 'Failed to send message');
+          }
+          return res.json();
+        })
+        .then((data) => {
+          if (data.ok && data.message) {
+            pendingMapRef.current.delete(clientMsgId);
+            const t = pendingTimeoutsRef.current.get(clientMsgId);
+            if (t) {
+              clearTimeout(t);
+              pendingTimeoutsRef.current.delete(clientMsgId);
+            }
+            serverMapRef.current.set(data.message.id, {
+              ...data.message,
+              mine: true,
+              isOptimistic: false,
+              failed: false,
+            });
+            syncMessages();
+          }
+        })
+        .catch(() => {
+          // Timeout below will mark failed if WS also did not deliver
+        });
+
+      // 8s optimistic timeout fallback
       const timeoutId = setTimeout(() => {
         if (pendingMapRef.current.has(clientMsgId)) {
           const failedMsg = pendingMapRef.current.get(clientMsgId)!;
           pendingMapRef.current.set(clientMsgId, { ...failedMsg, failed: true });
           syncMessages();
         }
-      }, 5000);
+      }, 8000);
 
       pendingTimeoutsRef.current.set(clientMsgId, timeoutId);
     },

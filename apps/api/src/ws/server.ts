@@ -127,7 +127,8 @@ export function setupWebSocketServer(server: HttpServerLike) {
     }
   });
 
-  wss.on('connection', (ws: WebSocket, _req: IncomingMessage, user: AuthenticatedUser) => {
+  wss.on('connection', (ws: WebSocket, req: IncomingMessage, user: AuthenticatedUser) => {
+    console.log(`[ws:connect] Client connected for @${user.handle} (${user.id}) from ${req.headers.origin || 'unknown'}`);
     // Increment connection count
     const count = (userConnectionCounts.get(user.id) || 0) + 1;
     userConnectionCounts.set(user.id, count);
