@@ -93,9 +93,12 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
 
   // Voice & Stages
   { method: 'GET', path: '/api/voice/health', description: 'Voice system health & status', authRequired: false },
+  { method: 'GET', path: '/api/voice/me', description: 'Current user active voice state for resuming', authRequired: true },
   { method: 'GET', path: '/api/voice/channels', description: 'List voice channels with presence', authRequired: true },
   { method: 'POST', path: '/api/voice/channels/:slug/join', description: 'Join voice channel with short-lived token', authRequired: true },
   { method: 'POST', path: '/api/voice/channels/:slug/leave', description: 'Leave voice channel', authRequired: true },
+  { method: 'POST', path: '/api/voice/leave', description: 'Leave current voice session', authRequired: true },
+  { method: 'POST', path: '/api/voice/webhook', description: 'LiveKit internal webhook receiver', authRequired: false },
   { method: 'POST', path: '/api/voice/channels/:slug/report', description: 'Report voice incident with snapshot', authRequired: true },
   { method: 'POST', path: '/api/voice/mod/ban', description: 'Moderator temporary/permanent voice ban', authRequired: true },
   { method: 'GET', path: '/api/stages', description: 'List upcoming & live scheduled audio stages', authRequired: true },

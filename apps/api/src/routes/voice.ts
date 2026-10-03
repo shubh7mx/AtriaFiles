@@ -1,32 +1,39 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, WebhookReceiver } from 'livekit-server-sdk';
+import { createHmac } from 'node:crypto';
 import { eq, and, gte, isNull, or } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   voiceChannels,
   voiceBans,
   voiceReports,
+  voicePresence,
   users,
   modActions,
 } from '../db/schema/index.js';
 import { requireAuth, requireRole, type AppEnv } from '../middlewares/auth.js';
+import { hub } from '../lib/hub.js';
 
 export const voiceRouter = new Hono<AppEnv>();
 
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || 'devkey';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || 'secretdevkey12345678901234567890';
 const LIVEKIT_URL = process.env.LIVEKIT_URL || 'wss://beta.atriafiles.social';
+const VOICE_IDENTITY_SECRET = process.env.VOICE_IDENTITY_SECRET || 'voice-identity-secret-key-atria-2026';
 
-function getMinAccountAgeDays(): number {
-  if (process.env.VOICE_MIN_ACCOUNT_AGE_DAYS !== undefined) {
-    return Number.parseInt(process.env.VOICE_MIN_ACCOUNT_AGE_DAYS, 10);
-  }
-  return 0; // Fully unlocked from day 0
+const webhookReceiver = new WebhookReceiver(LIVEKIT_API_KEY, LIVEKIT_API_SECRET);
+
+/**
+ * Derives a stable, privacy-safe opaque LiveKit identity per user:
+ * HMAC(VOICE_IDENTITY_SECRET, user_id + ":" + handle_epoch)
+ */
+export function deriveVoiceIdentity(userId: string, handleEpoch = 1): string {
+  return createHmac('sha256', VOICE_IDENTITY_SECRET)
+    .update(`${userId}:${handleEpoch}`)
+    .digest('hex')
+    .slice(0, 32);
 }
-
-// Active voice sessions tracking: userId -> { channelSlug, participantId, joinedAt }
-const activeVoiceSessions = new Map<string, { channelSlug: string; participantId: string; joinedAt: number }>();
 
 // Voice report schema
 const submitVoiceReportSchema = z.object({
@@ -45,7 +52,6 @@ const submitVoiceReportSchema = z.object({
 
 /**
  * GET /api/voice/health
- * Checks LiveKit connectivity & feature flag status.
  */
 voiceRouter.get('/health', async (c) => {
   const isEnabled = process.env.VOICE_ENABLED !== 'false';
@@ -57,43 +63,85 @@ voiceRouter.get('/health', async (c) => {
 });
 
 /**
- * GET /api/voice/channels
- * Lists available voice channels with active participant counts & user join eligibility.
+ * GET /api/voice/me
+ * Returns current user's active voice connection state from the database.
+ * Enables clean resumption upon browser refresh.
  */
-voiceRouter.get('/channels', async (c) => {
-  const currentUser = c.get('user');
-  const channels = await db.select().from(voiceChannels).where(eq(voiceChannels.isLocked, false));
+voiceRouter.get('/me', requireAuth, async (c) => {
+  const user = c.get('user')!;
 
-  // Compute live counts per channel
-  const countsMap = new Map<string, number>();
-  for (const session of activeVoiceSessions.values()) {
-    countsMap.set(session.channelSlug, (countsMap.get(session.channelSlug) || 0) + 1);
+  const [presence] = await db
+    .select({
+      channelSlug: voicePresence.channelSlug,
+      identity: voicePresence.identity,
+      isMuted: voicePresence.isMuted,
+      isDeafened: voicePresence.isDeafened,
+      joinedAt: voicePresence.joinedAt,
+      channelName: voiceChannels.name,
+    })
+    .from(voicePresence)
+    .leftJoin(voiceChannels, eq(voicePresence.channelSlug, voiceChannels.slug))
+    .where(eq(voicePresence.userId, user.id))
+    .limit(1);
+
+  if (!presence) {
+    return c.json({
+      ok: true,
+      connected: false,
+      channelSlug: null,
+      channelName: null,
+      joinedAt: null,
+      canResume: false,
+    });
   }
 
-  const minAgeDays = getMinAccountAgeDays();
-  const now = Date.now();
+  return c.json({
+    ok: true,
+    connected: true,
+    channelSlug: presence.channelSlug,
+    channelName: presence.channelName || 'General Lounge Voice',
+    isMuted: presence.isMuted,
+    isDeafened: presence.isDeafened,
+    joinedAt: presence.joinedAt.toISOString(),
+    canResume: true,
+  });
+});
 
-  let canJoinGlobal = true;
-  let globalReasonCode: string | null = null;
-  let globalUnlockAt: string | null = null;
+/**
+ * GET /api/voice/channels
+ * Returns voice channels with authoritative, deduped presence data.
+ */
+voiceRouter.get('/channels', async (c) => {
+  const channels = await db.select().from(voiceChannels).where(eq(voiceChannels.isLocked, false));
 
-  if (process.env.VOICE_ENABLED === 'false') {
-    canJoinGlobal = false;
-    globalReasonCode = 'VOICE_DISABLED';
-  } else if (currentUser) {
-    const ageDays = (now - currentUser.createdAt.getTime()) / (1000 * 60 * 60 * 24);
-    if (ageDays < minAgeDays && currentUser.role === 'member') {
-      canJoinGlobal = false;
-      globalReasonCode = 'ACCOUNT_TOO_NEW';
-      const unlockDate = new Date(currentUser.createdAt.getTime() + minAgeDays * 24 * 60 * 60 * 1000);
-      globalUnlockAt = unlockDate.toISOString();
+  // Compute live presence per channel from voice_presence table
+  const presenceRows = await db
+    .select({
+      channelSlug: voicePresence.channelSlug,
+      userId: voicePresence.userId,
+      handle: users.handle,
+      avatarConfig: users.avatarConfig,
+    })
+    .from(voicePresence)
+    .innerJoin(users, eq(voicePresence.userId, users.id));
+
+  const channelMap = new Map<string, Array<{ handle: string; avatarConfig: any }>>();
+  for (const r of presenceRows) {
+    if (!channelMap.has(r.channelSlug)) {
+      channelMap.set(r.channelSlug, []);
+    }
+    const arr = channelMap.get(r.channelSlug)!;
+    // Guarantee 0 duplicates invariant
+    if (!arr.some((item) => item.handle === r.handle)) {
+      arr.push({ handle: r.handle, avatarConfig: r.avatarConfig });
     }
   }
 
   return c.json({
     ok: true,
     channels: channels.map((ch) => {
-      const activeCount = countsMap.get(ch.slug) || 0;
+      const participants = channelMap.get(ch.slug) || [];
+      const activeCount = participants.length;
       const isFull = activeCount >= ch.maxParticipants;
 
       return {
@@ -104,9 +152,10 @@ voiceRouter.get('/channels', async (c) => {
         isDefault: ch.isDefault,
         maxParticipants: ch.maxParticipants,
         activeParticipantCount: activeCount,
-        canJoin: canJoinGlobal && !isFull,
-        reasonCode: !canJoinGlobal ? globalReasonCode : isFull ? 'CAPACITY' : null,
-        unlockAt: globalUnlockAt,
+        sampleParticipants: participants.slice(0, 3),
+        canJoin: !isFull,
+        reasonCode: isFull ? 'CAPACITY' : null,
+        unlockAt: null,
       };
     }),
   });
@@ -114,13 +163,12 @@ voiceRouter.get('/channels', async (c) => {
 
 /**
  * POST /api/voice/channels/:slug/join
- * Generates short-lived 10-minute token for WebRTC audio session with opaque participant ID.
+ * Generates LiveKit token and upserts presence record in voice_presence table.
  */
 voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
   const slug = c.req.param('slug');
   const currentUser = c.get('user')!;
 
-  // 1. Feature Flag Check
   if (process.env.VOICE_ENABLED === 'false') {
     return c.json(
       {
@@ -134,26 +182,6 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     );
   }
 
-  // 2. Account Age Check (Admins/Mods bypass account age)
-  const minAgeDays = getMinAccountAgeDays();
-  const accountAgeDays = (Date.now() - currentUser.createdAt.getTime()) / (1000 * 60 * 60 * 24);
-  if (accountAgeDays < minAgeDays && currentUser.role === 'member') {
-    const unlockDate = new Date(currentUser.createdAt.getTime() + minAgeDays * 24 * 60 * 60 * 1000);
-    const daysLeft = Math.ceil(minAgeDays - accountAgeDays);
-    return c.json(
-      {
-        ok: false,
-        error: {
-          code: 'ACCOUNT_TOO_NEW',
-          message: `Accounts must be at least ${minAgeDays} days old to join voice channels (unlocks in ${daysLeft} days).`,
-          unlockAt: unlockDate.toISOString(),
-        },
-      },
-      403,
-    );
-  }
-
-  // 3. Check Channel Existence
   const [channel] = await db
     .select()
     .from(voiceChannels)
@@ -173,20 +201,7 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     );
   }
 
-  if (channel.isLocked && !['mod', 'admin'].includes(currentUser.role)) {
-    return c.json(
-      {
-        ok: false,
-        error: {
-          code: 'CHANNEL_LOCKED',
-          message: 'Voice channel is currently locked.',
-        },
-      },
-      403,
-    );
-  }
-
-  // 4. Voice Ban / Suspension Check
+  // Check voice suspension
   const now = new Date();
   const [activeBan] = await db
     .select()
@@ -201,57 +216,46 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     .limit(1);
 
   if (activeBan) {
-    const untilStr = activeBan.until ? `until ${activeBan.until.toLocaleTimeString()}` : 'permanently';
     return c.json(
       {
         ok: false,
         error: {
           code: 'BANNED',
-          message: `You are suspended from voice ${untilStr}: ${activeBan.reason}`,
+          message: `You are suspended from voice: ${activeBan.reason}`,
         },
       },
       403,
     );
   }
 
-  // 5. Check Capacity (Default max 25)
-  let currentRoomCount = 0;
-  for (const session of activeVoiceSessions.values()) {
-    if (session.channelSlug === slug) currentRoomCount++;
-  }
+  // Stable, opaque identity
+  const stableIdentity = deriveVoiceIdentity(currentUser.id, 1);
 
-  if (currentRoomCount >= channel.maxParticipants && !['mod', 'admin'].includes(currentUser.role)) {
-    return c.json(
-      {
-        ok: false,
-        error: {
-          code: 'CAPACITY',
-          message: `Voice channel capacity reached (${channel.maxParticipants}/${channel.maxParticipants}).`,
-        },
+  // Authoritative Upsert into voice_presence table
+  await db
+    .insert(voicePresence)
+    .values({
+      userId: currentUser.id,
+      channelSlug: slug,
+      identity: stableIdentity,
+      isMuted: true,
+      isDeafened: false,
+      lastSeenAt: now,
+    })
+    .onConflictDoUpdate({
+      target: voicePresence.userId,
+      set: {
+        channelSlug: slug,
+        identity: stableIdentity,
+        lastSeenAt: now,
       },
-      429,
-    );
-  }
+    });
 
-  // 6. Single Session Invariant: Disconnect previous session if user was in another channel
-  const previousSession = activeVoiceSessions.get(currentUser.id);
-  const hadPreviousSession = Boolean(previousSession && previousSession.channelSlug !== slug);
-
-  // Generate Opaque Random Session ID (Never expose database user.id)
-  const opaqueParticipantId = `p_${Math.random().toString(36).substring(2, 10)}`;
-
-  // Record active session
-  activeVoiceSessions.set(currentUser.id, {
-    channelSlug: slug,
-    participantId: opaqueParticipantId,
-    joinedAt: Date.now(),
-  });
-
-  // 7. Generate LiveKit AccessToken (Audio only)
+  // Generate LiveKit token with stable identity
   const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
-    identity: opaqueParticipantId,
+    identity: stableIdentity,
     name: currentUser.handle,
-    ttl: '10m',
+    ttl: '60m',
     metadata: JSON.stringify({
       avatarConfig: currentUser.avatarConfig,
       role: currentUser.role,
@@ -268,11 +272,14 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
 
   const token = await at.toJwt();
 
+  // Broadcast presence update via WebSocket
+  broadcastVoicePresence(slug);
+
   return c.json({
     ok: true,
     token,
     serverUrl: LIVEKIT_URL,
-    hadPreviousSession,
+    identity: stableIdentity,
     channel: {
       slug: channel.slug,
       name: channel.name,
@@ -282,18 +289,101 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
 });
 
 /**
- * POST /api/voice/channels/:slug/leave
- * Gracefully registers user departure from voice channel.
+ * POST /api/voice/leave
+ * Cleans up user presence from database and broadcasts update.
  */
-voiceRouter.post('/channels/:slug/leave', requireAuth, async (c) => {
+voiceRouter.post('/leave', requireAuth, async (c) => {
   const currentUser = c.get('user')!;
-  activeVoiceSessions.delete(currentUser.id);
+
+  const [presence] = await db
+    .select()
+    .from(voicePresence)
+    .where(eq(voicePresence.userId, currentUser.id))
+    .limit(1);
+
+  if (presence) {
+    await db.delete(voicePresence).where(eq(voicePresence.userId, currentUser.id));
+    broadcastVoicePresence(presence.channelSlug);
+  }
+
   return c.json({ ok: true });
 });
 
 /**
+ * POST /api/voice/channels/:slug/leave
+ */
+voiceRouter.post('/channels/:slug/leave', requireAuth, async (c) => {
+  const currentUser = c.get('user')!;
+  const slug = c.req.param('slug');
+
+  await db.delete(voicePresence).where(eq(voicePresence.userId, currentUser.id));
+  broadcastVoicePresence(slug);
+
+  return c.json({ ok: true });
+});
+
+/**
+ * Helper to broadcast updated voice presence over WebSocket hub
+ */
+async function broadcastVoicePresence(channelSlug: string) {
+  try {
+    const presenceList = await db
+      .select({
+        handle: users.handle,
+        avatarConfig: users.avatarConfig,
+      })
+      .from(voicePresence)
+      .innerJoin(users, eq(voicePresence.userId, users.id))
+      .where(eq(voicePresence.channelSlug, channelSlug));
+
+    // Deduplicate
+    const uniqueHandles = new Set<string>();
+    const samples: Array<{ handle: string; avatarConfig: any }> = [];
+
+    for (const p of presenceList) {
+      if (!uniqueHandles.has(p.handle)) {
+        uniqueHandles.add(p.handle);
+        samples.push(p);
+      }
+    }
+
+    hub.broadcast(`voice:${channelSlug}`, {
+      type: 'voice_presence' as any,
+      channelSlug,
+      count: uniqueHandles.size,
+      samples: samples.slice(0, 3),
+    });
+  } catch (err) {
+    console.error('[voice:presence] Broadcast error:', err);
+  }
+}
+
+/**
+ * POST /api/voice/webhook
+ * Internal LiveKit Webhook receiver (authorized via API secret).
+ */
+voiceRouter.post('/webhook', async (c) => {
+  const body = await c.req.text();
+  const authHeader = c.req.header('Authorization');
+
+  try {
+    const event = await webhookReceiver.receive(body, authHeader);
+
+    if (event.event === 'participant_left' && event.participant?.identity) {
+      await db.delete(voicePresence).where(eq(voicePresence.identity, event.participant.identity));
+      if (event.room?.name) {
+        broadcastVoicePresence(event.room.name);
+      }
+    }
+
+    return c.text('ok', 200);
+  } catch (err) {
+    return c.text('Invalid webhook signature', 401);
+  }
+});
+
+/**
  * POST /api/voice/channels/:slug/report
- * Submits an audit snapshot of participants & mic states for a voice incident.
  */
 voiceRouter.post('/channels/:slug/report', requireAuth, async (c) => {
   const slug = c.req.param('slug');
@@ -328,7 +418,6 @@ voiceRouter.post('/channels/:slug/report', requireAuth, async (c) => {
 
 /**
  * POST /api/voice/mod/ban
- * Voice moderator temporary or permanent ban.
  */
 voiceRouter.post('/mod/ban', requireAuth, requireRole(['mod', 'admin']), async (c) => {
   const mod = c.get('user')!;
@@ -350,8 +439,8 @@ voiceRouter.post('/mod/ban', requireAuth, requireRole(['mod', 'admin']), async (
     actorId: mod.id,
   });
 
-  // Terminate active voice session immediately
-  activeVoiceSessions.delete(targetUser.id);
+  // Remove presence immediately
+  await db.delete(voicePresence).where(eq(voicePresence.userId, targetUser.id));
 
   await db.insert(modActions).values({
     actorId: mod.id,

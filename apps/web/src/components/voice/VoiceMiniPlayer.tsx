@@ -1,15 +1,25 @@
 import React from 'react';
-import { Mic, MicOff, PhoneOff, Maximize2 } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Maximize2, Volume2, VolumeX } from 'lucide-react';
 import { useVoice } from '../../lib/voiceContext';
 
 export const VoiceMiniPlayer: React.FC = () => {
-  const { isInCall, activeChannelName, isMuted, toggleMute, leaveChannel, setFullModalOpen } = useVoice();
+  const {
+    isInCall,
+    activeChannelName,
+    isMuted,
+    isDeafened,
+    state,
+    toggleMute,
+    toggleDeafen,
+    leaveChannel,
+    setFullModalOpen,
+  } = useVoice();
 
-  if (!isInCall) return null;
+  if (!isInCall && state !== 'resuming') return null;
 
   return (
     <div
-      className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-md p-3 rounded-2xl bg-[#121218]/95 border border-[#30D158]/40 shadow-[0_16px_40px_rgba(0,0,0,0.9),0_0_24px_rgba(48,209,88,0.2)] backdrop-blur-xl flex items-center justify-between gap-3 animate-in slide-in-from-bottom-4 duration-200"
+      className="fixed bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-50 w-11/12 max-w-md p-3 rounded-2xl bg-[#121218]/98 border border-[#30D158]/40 shadow-[0_16px_40px_rgba(0,0,0,0.9),0_0_24px_rgba(48,209,88,0.25)] backdrop-blur-2xl flex items-center justify-between gap-3 animate-in slide-in-from-bottom-4 duration-200"
       role="region"
       aria-label="Active voice channel bar"
     >
@@ -27,7 +37,9 @@ export const VoiceMiniPlayer: React.FC = () => {
             <span>{activeChannelName || 'General Lounge Voice'}</span>
             <Maximize2 className="w-3 h-3 text-[#8E8E9A]" />
           </div>
-          <div className="text-[10px] text-[#30D158] font-sans">Tap to expand full screen &bull; Audio Live</div>
+          <div className="text-[10px] text-[#30D158] font-sans">
+            {state === 'resuming' ? 'Resuming connection...' : 'Tap to expand &bull; Audio Live'}
+          </div>
         </div>
       </div>
 
@@ -44,6 +56,19 @@ export const VoiceMiniPlayer: React.FC = () => {
           }`}
         >
           {isMuted ? <MicOff className="w-4 h-4 text-[#FF5A66]" /> : <Mic className="w-4 h-4" />}
+        </button>
+
+        <button
+          type="button"
+          aria-label={isDeafened ? 'Undeafen audio' : 'Deafen audio'}
+          onClick={toggleDeafen}
+          className={`p-2 rounded-xl border transition-all cursor-pointer ${
+            isDeafened
+              ? 'bg-[#E5202F]/15 border-[#E5202F]/40 text-[#FF5A66]'
+              : 'bg-white/5 border-white/10 text-[#8E8E9A] hover:text-white'
+          }`}
+        >
+          {isDeafened ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
         </button>
 
         <button

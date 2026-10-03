@@ -6,20 +6,28 @@ import {
   Minimize2,
   Users,
   Radio,
+  Volume2,
+  VolumeX,
+  Volume1,
 } from 'lucide-react';
-import { useVoice, type VoiceParticipant } from '../../lib/voiceContext';
-import { Avatar, Button, Badge } from '../ui';
+import { useVoice } from '../../lib/voiceContext';
+import { type VoiceParticipant } from '../../lib/voiceStore';
+import { UserAvatar, Button, Badge } from '../ui';
 
 export const VoiceChannelModal: React.FC = () => {
   const {
     isInCall,
     activeChannelName,
     isMuted,
+    isDeafened,
     isPushToTalk,
     isFullModalOpen,
+    isAudioPlaybackBlocked,
     participants,
     toggleMute,
+    toggleDeafen,
     leaveChannel,
+    unlockAudio,
     setPushToTalk,
     setFullModalOpen,
   } = useVoice();
@@ -31,10 +39,10 @@ export const VoiceChannelModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label={`${activeChannelName || 'Voice Channel'} Full Mode`}
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#07070A]/95 backdrop-blur-2xl text-left select-none animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#07070A]/98 backdrop-blur-2xl text-left select-none animate-in fade-in duration-200"
     >
       {/* 1. Header: Channel Name, Status & Minimize */}
-      <header className="px-4 md:px-6 h-16 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#121218]/60">
+      <header className="px-4 md:px-6 h-16 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#121218]/80">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] flex items-center justify-center">
             <Radio className="w-5 h-5 animate-pulse" />
@@ -67,6 +75,16 @@ export const VoiceChannelModal: React.FC = () => {
         </div>
       </header>
 
+      {/* Autoplay blocked gesture unlock banner */}
+      {isAudioPlaybackBlocked && (
+        <div className="bg-[#FFD60A]/15 border-b border-[#FFD60A]/30 px-4 py-2 flex items-center justify-between gap-3 text-xs text-[#FFD60A] font-sans">
+          <span>Audio is muted by browser autoplay policy.</span>
+          <Button variant="primary" size="sm" onClick={unlockAudio} className="text-xs h-7">
+            Tap to enable audio
+          </Button>
+        </div>
+      )}
+
       {/* 2. Center: Responsive Participant Grid (Discord-style speaking rings) */}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 place-content-start">
         {participants.map((p: VoiceParticipant) => {
@@ -81,9 +99,10 @@ export const VoiceChannelModal: React.FC = () => {
             >
               {/* Discord-like Glowing Speaking Ring */}
               <div className="relative">
-                <Avatar
+                <UserAvatar
                   name={p.handle}
-                  size={64}
+                  config={p.avatarConfig}
+                  size="xl"
                   className={`transition-all duration-150 ${
                     p.isSpeaking
                       ? 'ring-4 ring-[#30D158] ring-offset-2 ring-offset-[#121218] shadow-[0_0_24px_rgba(48,209,88,0.8)] scale-105'
@@ -91,12 +110,16 @@ export const VoiceChannelModal: React.FC = () => {
                   }`}
                 />
 
-                {/* Mute status badge */}
-                {p.isMuted && (
+                {/* Mute / Deafen status badge */}
+                {p.isDeafened ? (
+                  <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-[#E5202F] text-white shadow-lg border border-black/50">
+                    <VolumeX className="w-3 h-3" />
+                  </div>
+                ) : p.isMuted ? (
                   <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-[#E5202F] text-white shadow-lg border border-black/50">
                     <MicOff className="w-3 h-3" />
                   </div>
-                )}
+                ) : null}
               </div>
 
               <div className="text-center w-full truncate px-1">
@@ -112,8 +135,8 @@ export const VoiceChannelModal: React.FC = () => {
         })}
       </main>
 
-      {/* 3. Bottom Controls Bar: Mute Toggle, PTT, and Disconnect */}
-      <footer className="px-4 md:px-6 py-4 border-t border-white/10 flex items-center justify-between gap-4 bg-[#121218]/90 shrink-0">
+      {/* 3. Bottom Controls Bar: Mute, Deafen, PTT, and Disconnect */}
+      <footer className="px-4 md:px-6 py-4 border-t border-white/10 flex items-center justify-between gap-4 bg-[#121218]/90 shrink-0 flex-wrap">
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-2 cursor-pointer text-xs text-[#8E8E9A] hover:text-white transition-colors">
             <input
@@ -126,7 +149,8 @@ export const VoiceChannelModal: React.FC = () => {
           </label>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          {/* Mute Button */}
           <Button
             variant={isMuted ? 'secondary' : 'primary'}
             size="md"
@@ -137,6 +161,17 @@ export const VoiceChannelModal: React.FC = () => {
             {isMuted ? 'Muted' : 'Speaking'}
           </Button>
 
+          {/* Deafen Button */}
+          <Button
+            variant="secondary"
+            size="md"
+            leftIcon={isDeafened ? <VolumeX className="w-4 h-4 text-[#FF5A66]" /> : <Volume2 className="w-4 h-4" />}
+            onClick={toggleDeafen}
+          >
+            {isDeafened ? 'Deafened' : 'Deafen'}
+          </Button>
+
+          {/* Disconnect Button */}
           <Button
             variant="danger"
             size="md"

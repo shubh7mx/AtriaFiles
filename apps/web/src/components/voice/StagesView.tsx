@@ -13,7 +13,7 @@ import {
   Button,
   GlowCard,
   Badge,
-  Avatar,
+  UserAvatar,
   SheetModal,
   Input,
   Textarea,
@@ -31,6 +31,7 @@ interface VoiceChannelDto {
   isDefault: boolean;
   maxParticipants: number;
   activeParticipantCount: number;
+  sampleParticipants?: Array<{ handle: string; avatarConfig?: any }>;
   canJoin: boolean;
   reasonCode: string | null;
   unlockAt: string | null;
@@ -54,14 +55,14 @@ export const StagesView: React.FC = () => {
   const [durationMinutes] = useState(60);
   const [rulesChecked, setRulesChecked] = useState(false);
 
-  // Fetch Voice Channels with 3s live polling for instant presence updates
+  // Fetch Voice Channels with 2s live polling for presence
   const { data: voiceChannelsData } = useQuery<{ ok: boolean; channels: VoiceChannelDto[] }>({
     queryKey: ['voice', 'channels'],
     queryFn: async () => {
       const res = await fetch('/api/voice/channels', { credentials: 'include' });
       return res.json();
     },
-    refetchInterval: 3000,
+    refetchInterval: 2000,
   });
 
   // Fetch Stages
@@ -121,6 +122,8 @@ export const StagesView: React.FC = () => {
 
   const generalVoiceChannel = voiceChannelsData?.channels?.find((c) => c.slug === 'general');
   const activeCount = generalVoiceChannel?.activeParticipantCount || 0;
+  const samples = generalVoiceChannel?.sampleParticipants || [];
+
   const stagesList = data?.stages || [];
   const liveStages = stagesList.filter((s) => s.status === 'live');
   const upcomingStages = stagesList.filter((s) => s.status === 'approved');
@@ -166,20 +169,26 @@ export const StagesView: React.FC = () => {
                 Drop in anytime to chat with fellow campus students. Audio-only, unrecorded, and real-time.
               </p>
 
-              {/* Live Presence Avatar Stack: 2-3 profile pictures + "... N others" */}
+              {/* Authoritative Live Presence Avatar Stack: Deduped users only */}
               {activeCount > 0 && (
                 <div className="flex items-center gap-2 mt-2.5">
                   <div className="flex items-center -space-x-2 overflow-hidden">
-                    <Avatar name="Speaker_Alpha" size="xs" className="ring-2 ring-[#07070A]" />
-                    <Avatar name="Speaker_Beta" size="xs" className="ring-2 ring-[#07070A]" />
-                    {activeCount > 2 && (
-                      <Avatar name="Speaker_Gamma" size="xs" className="ring-2 ring-[#07070A]" />
-                    )}
+                    {samples.slice(0, 3).map((sp) => (
+                      <UserAvatar
+                        key={sp.handle}
+                        name={sp.handle}
+                        config={sp.avatarConfig}
+                        size="xs"
+                        className="ring-2 ring-[#07070A]"
+                      />
+                    ))}
                   </div>
                   <span className="text-[11px] font-semibold text-[#30D158] font-sans" data-meta="true">
                     {activeCount > 3
-                      ? `... ${activeCount} others in voice`
-                      : `${activeCount} listening in voice`}
+                      ? `... +${activeCount - 3} others in voice`
+                      : activeCount === 1
+                        ? '1 person listening'
+                        : `${activeCount} listening in voice`}
                   </span>
                 </div>
               )}
@@ -248,7 +257,7 @@ export const StagesView: React.FC = () => {
 
                 <div className="flex items-center justify-between pt-2 border-t border-white/10">
                   <div className="flex items-center gap-2">
-                    <Avatar name={stage.hostHandle} size="xs" />
+                    <UserAvatar name={stage.hostHandle} size="xs" />
                     <span className="text-xs text-white font-semibold">@{stage.hostHandle}</span>
                   </div>
 
@@ -307,7 +316,7 @@ export const StagesView: React.FC = () => {
 
                 <div className="flex items-center justify-between pt-2 border-t border-white/5">
                   <div className="flex items-center gap-2">
-                    <Avatar name={stage.hostHandle} size="xs" />
+                    <UserAvatar name={stage.hostHandle} size="xs" />
                     <span className="text-xs text-white font-semibold">@{stage.hostHandle}</span>
                   </div>
 
@@ -339,7 +348,7 @@ export const StagesView: React.FC = () => {
               <span>Safety &amp; Privacy Rules</span>
             </div>
             <p className="text-xs text-[#ECECF1] leading-relaxed">
-              Your voice can identify you. Nothing is recorded. Anyone in the channel can hear you in real-time. Do not share personal details, phone numbers, or passwords.
+              Your voice can identify you. Nothing is recorded. Everyone in the channel can hear you and see that you are in it. Do not share personal details, phone numbers, or passwords.
             </p>
           </div>
 
@@ -351,7 +360,7 @@ export const StagesView: React.FC = () => {
               className="mt-0.5"
             />
             <span className="text-xs text-[#8E8E9A] leading-relaxed">
-              I understand that voice is real-time and unrecorded, and I agree to adhere to community guidelines.
+              I understand that voice is real-time, everyone can see I am in it, and I agree to community rules.
             </span>
           </label>
 

@@ -978,6 +978,32 @@ export const voiceBans = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// 30b. Voice Presence (Server Source of Truth)
+// ---------------------------------------------------------------------------
+export const voicePresence = pgTable(
+  'voice_presence',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelSlug: varchar('channel_slug', { length: 64 }).notNull(),
+    identity: varchar('identity', { length: 64 }).notNull(),
+    isMuted: boolean('is_muted').notNull().default(true),
+    isDeafened: boolean('is_deafened').notNull().default(false),
+    joinedAt: timestamp('joined_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('voice_presence_channel_idx').on(table.channelSlug),
+    index('voice_presence_last_seen_idx').on(table.lastSeenAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // 31. Voice Reports
 // ---------------------------------------------------------------------------
 export const voiceReports = pgTable(
