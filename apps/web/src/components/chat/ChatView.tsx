@@ -18,7 +18,6 @@ import {
   Smile,
   Copy,
   Check,
-  MoreVertical,
   Menu,
 } from 'lucide-react';
 import {
