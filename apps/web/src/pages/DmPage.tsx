@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   MessageSquare,
-  Info,
   ArrowLeft,
   Users,
   Phone,
@@ -18,7 +17,6 @@ import {
   Page,
   Section,
   Stack,
-  Cluster,
   Card,
   Tabs,
   GlowCard,
@@ -40,24 +38,7 @@ export function DmPage() {
   const [activeRoomSlug, setActiveRoomSlug] = useState<string | null>(null);
   const [activeOtherHandle, setActiveOtherHandle] = useState<string>('');
 
-  // 1. Unlock Status Query
-  const { data: statusData, isLoading: isStatusLoading } = useQuery<{
-    ok: boolean;
-    unlocked: boolean;
-    daysRemaining: number;
-    messagesRemaining: number;
-    accountAgeDays: number;
-    messagesSent: number;
-  }>({
-    queryKey: ['dm', 'unlock-status'],
-    queryFn: async () => {
-      const res = await fetch('/api/dm/unlock-status', { credentials: 'include' });
-      return res.json();
-    },
-    enabled: isAuthenticated,
-  });
-
-  // 2. Incoming Pair Requests Query
+  // 1. Incoming Pair Requests Query
   const { data: requestsData } = useQuery<{
     ok: boolean;
     incoming: PairRequestDto[];
@@ -71,7 +52,7 @@ export function DmPage() {
     refetchInterval: 10_000,
   });
 
-  // 3. Active Pairs Query
+  // 2. Active Pairs Query
   const { data: pairsData, isLoading: isPairsLoading } = useQuery<{
     ok: boolean;
     pairs: PairDto[];
@@ -153,7 +134,6 @@ export function DmPage() {
 
   const incomingRequests = requestsData?.incoming || [];
   const activePairs = pairsData?.pairs || [];
-  const isUnlocked = statusData?.unlocked ?? false;
 
   // Active Chat Screen
   if (activeRoomSlug) {
@@ -224,25 +204,6 @@ export function DmPage() {
               Private, mutual 1-on-1 conversations with zero identity leaks.
             </p>
           </div>
-
-          {/* Unlock Eligibility Notice */}
-          {!isUnlocked && !isStatusLoading && statusData && (
-            <GlowCard intensity="low" className="p-4 text-left border-l-4 border-l-[#FFD60A]">
-              <Cluster gap={12} align="start">
-                <Info className="w-5 h-5 text-[#FFD60A] shrink-0 mt-0.5" />
-                <div className="flex flex-col gap-1 text-xs font-sans">
-                  <span className="font-bold text-white">Direct Pairing Locked</span>
-                  <span className="text-[#8E8E9A]">
-                    To maintain community safety, new accounts unlock pairing after 7 days of membership and 20 campus messages.
-                  </span>
-                  <span className="text-[#FFD60A] font-medium mt-1">
-                    Progress: {statusData.daysRemaining > 0 ? `${statusData.daysRemaining} days remaining` : 'Account age cleared'} &bull;{' '}
-                    {statusData.messagesRemaining > 0 ? `${statusData.messagesRemaining} messages remaining` : 'Activity cleared'}
-                  </span>
-                </div>
-              </Cluster>
-            </GlowCard>
-          )}
 
           {/* Segmented Tabs: Chats, Requests, Pairs */}
           <Tabs

@@ -172,7 +172,7 @@ describe('Default Rooms & Real-Time Behavior Suite', () => {
         }),
       });
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(422);
       const data = (await res.json()) as any;
       expect(data.error).toContain('under 24 hours old');
     });

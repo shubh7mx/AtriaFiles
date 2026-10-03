@@ -47,9 +47,9 @@ describe('Pair Up Architecture & Private DM Lifecycle', () => {
     return { user: user!, cookie: `${SESSION_COOKIE_NAME}=${rawToken}` };
   }
 
-  it('enforces 7-day account age and 20-message unlock rule before sending pair request', async () => {
-    const youngUser = await createPairTestUser(2, 5); // 2 days old, 5 messages
-    const target = await createPairTestUser(10, 30);
+  it('allows day-0 accounts to send pair requests immediately', async () => {
+    const youngUser = await createPairTestUser(0, 0); // 0 days old, 0 messages
+    const target = await createPairTestUser(0, 0);
 
     const res = await app.request('/api/pairs/request', {
       method: 'POST',
@@ -62,9 +62,10 @@ describe('Pair Up Architecture & Private DM Lifecycle', () => {
       }),
     });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
     const data = (await res.json()) as any;
-    expect(data.error).toContain('unlocks in');
+    expect(data.ok).toBe(true);
+    expect(data.requestId).toBeDefined();
   });
 
   it('handles pair request -> accept lifecycle -> creates private 1-on-1 thread', async () => {

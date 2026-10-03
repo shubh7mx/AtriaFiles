@@ -8,7 +8,6 @@ import {
   users,
   pairs,
   blocks,
-  settings,
   userStats,
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
@@ -26,23 +25,9 @@ async function getUnlockConfig(): Promise<{
   minAccountAgeDays: number;
   minMessagesSent: number;
 }> {
-  const [row] = await db
-    .select()
-    .from(settings)
-    .where(eq(settings.key, 'dm_unlock_rules'))
-    .limit(1);
-
-  if (row?.value) {
-    const val = row.value as any;
-    return {
-      minAccountAgeDays: val.minAccountAgeDays ?? 7,
-      minMessagesSent: val.minMessagesSent ?? 20,
-    };
-  }
-
   return {
-    minAccountAgeDays: 7,
-    minMessagesSent: 20,
+    minAccountAgeDays: 0,
+    minMessagesSent: 0,
   };
 }
 

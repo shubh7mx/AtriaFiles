@@ -25,6 +25,7 @@ import {
   SheetModal,
   Button,
 } from '../ui';
+import { GifPicker } from './GifPicker';
 import { UserLink } from '../profile/UserLink';
 import { useActionModals } from '../modals/ActionModalProvider';
 import { useRoomSocket, type OptimisticChatMessage } from '../../lib/useRoomSocket';
@@ -337,7 +338,22 @@ const MessageRow = memo(function MessageRow({
             )}
 
             {/* Message Body & Inline Time */}
-            <span className="break-words whitespace-pre-wrap">{msg.body}</span>
+            {/(giphy\.com|media\.giphy\.com|\.(gif|png|jpe?g|webp))/i.test(msg.body.trim()) ? (
+              <div className="my-1 rounded-xl overflow-hidden max-w-sm max-h-72 border border-white/10 bg-black/40">
+                <img
+                  src={msg.body.trim()}
+                  alt="Embedded Media"
+                  loading="lazy"
+                  className="w-full h-auto max-h-72 object-contain rounded-xl"
+                  onError={(e) => {
+                    // Fallback to text link if image load fails
+                    (e.target as HTMLElement).style.display = 'none';
+                  }}
+                />
+              </div>
+            ) : (
+              <span className="break-words whitespace-pre-wrap">{msg.body}</span>
+            )}
 
             {/* Time & Double Check Status inline at end of message */}
             <span className="inline-flex items-center gap-1 ml-2 select-none align-bottom text-xs font-mono text-[#8E8E9A] shrink-0">
@@ -506,6 +522,7 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [viewportBottomOffset, setViewportBottomOffset] = useState(0);
+  const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
 
   // Fetch Room Metadata
   const { data: roomInfo, isError: isRoomError } = useQuery<RoomSummaryDto>({
@@ -951,6 +968,16 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
             </div>
           )}
 
+          {/* GIF Picker Popover */}
+          <GifPicker
+            isOpen={isGifPickerOpen}
+            onClose={() => setIsGifPickerOpen(false)}
+            onSelectGif={(gif) => {
+              sendMessage(gif.url);
+              setIsGifPickerOpen(false);
+            }}
+          />
+
           {/* Precision Rounded Pill with Focus Ring */}
           <div className="flex items-center gap-1.5 bg-white/[0.04] border border-white/10 focus-within:border-[#E5202F] focus-within:shadow-[0_0_12px_rgba(229,32,47,0.15)] rounded-2xl px-3 py-1.5 transition-all">
             {/* Emoji Button */}
@@ -961,6 +988,16 @@ export const ChatView: React.FC<ChatViewProps> = ({ roomSlug: currentSlug }) => 
               className="p-1 text-[#8E8E9A] hover:text-white rounded-lg transition-colors cursor-pointer shrink-0"
             >
               <Smile className="w-4 h-4" />
+            </button>
+
+            {/* GIF Button */}
+            <button
+              type="button"
+              aria-label="Insert GIF"
+              onClick={() => setIsGifPickerOpen((prev) => !prev)}
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono text-[#8E8E9A] hover:text-white border border-white/10 hover:border-white/30 transition-colors cursor-pointer shrink-0"
+            >
+              GIF
             </button>
 
             {/* Auto-growing Textarea (Zero rectangular native outline) */}

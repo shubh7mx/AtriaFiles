@@ -11,7 +11,6 @@ import {
   messages,
   blocks,
   notifications,
-  userStats,
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { sendPairRequestSchema, type PairRequestDto, type PairDto } from '@atrifiles/shared';
@@ -144,19 +143,6 @@ pairsRouter.post('/request', async (c) => {
   }
 
   const { targetHandle, sourceRoomId, sourceMessageId, initialMessage } = parsed.data;
-
-  // 1. Account age >= 7 days check
-  const accountAgeDays = (Date.now() - user.createdAt.getTime()) / (1000 * 60 * 60 * 24);
-  if (accountAgeDays < 7 && user.role === 'member') {
-    const unlockDays = Math.ceil(7 - accountAgeDays);
-    return c.json({ ok: false, error: `Pairing unlocks in ${unlockDays} days.` }, 403);
-  }
-
-  // 2. Minimum message count >= 20 check
-  const [stats] = await db.select().from(userStats).where(eq(userStats.userId, user.id)).limit(1);
-  if ((stats?.messagesSent || 0) < 20 && user.role === 'member') {
-    return c.json({ ok: false, error: 'Must participate more on campus (20+ messages) before pairing.' }, 403);
-  }
 
   const [targetUser] = await db.select().from(users).where(eq(users.handle, targetHandle)).limit(1);
   if (!targetUser) {

@@ -473,19 +473,20 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
     return c.json({ ok: false, error: 'This room is locked or archived' }, 403);
   }
 
-  // Link policy check
+  // Link policy check (Allow family-safe media/GIF links unconditionally)
+  const isMediaOrGifLink = /(giphy\.com|media\.giphy\.com|\.(gif|png|jpe?g|webp))/i.test(parsed.data.body);
   const roomConfig = (room.config || {}) as any;
   const linkPolicy = roomConfig.linkPolicy || 'min_age_24h';
   const containsLink = /(https?:\/\/|www\.)[^\s]+/i.test(parsed.data.body);
 
-  if (containsLink) {
+  if (containsLink && !isMediaOrGifLink) {
     if (linkPolicy === 'disallow') {
-      return c.json({ ok: false, error: 'Links are not permitted in this room' }, 400);
+      return c.json({ ok: false, error: 'Links are not permitted in this room' }, 422);
     }
     if (linkPolicy === 'min_age_24h') {
       const accountAgeHours = (Date.now() - currentUser.createdAt.getTime()) / (1000 * 60 * 60);
-      if (accountAgeHours < 24) {
-        return c.json({ ok: false, error: 'Accounts under 24 hours old cannot post links' }, 403);
+      if (accountAgeHours < 24 && currentUser.role === 'member') {
+        return c.json({ ok: false, error: 'New accounts under 24 hours old cannot post external links.' }, 422);
       }
     }
   }

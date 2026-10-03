@@ -42,9 +42,9 @@ describe('Anonymous DMs & Anti-Harassment Safeguards', () => {
     return { user: u, cookie };
   }
 
-  it('GET /api/dm/unlock-status correctly calculates daysRemaining and messagesRemaining', async () => {
+  it('GET /api/dm/unlock-status reports day-0 direct messaging unlocked', async () => {
     const app = createApp();
-    const newUser = await createTestUser('dm_unlock_new@atria.edu', 2); // 2 days old
+    const newUser = await createTestUser('dm_unlock_new@atria.edu', 0); // 0 days old
 
     const res = await app.request('/api/dm/unlock-status', {
       headers: { Cookie: newUser.cookie },
@@ -58,9 +58,9 @@ describe('Anonymous DMs & Anti-Harassment Safeguards', () => {
       messagesRemaining: number;
     };
     expect(body.ok).toBe(true);
-    expect(body.unlocked).toBe(false);
-    expect(body.daysRemaining).toBe(5); // 7 - 2
-    expect(body.messagesRemaining).toBe(20); // 20 - 0
+    expect(body.unlocked).toBe(true);
+    expect(body.daysRemaining).toBe(0);
+    expect(body.messagesRemaining).toBe(0);
   });
 
   it('POST /api/dm/block creates block relation and unpairs users', async () => {
