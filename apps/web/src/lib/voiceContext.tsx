@@ -8,6 +8,12 @@ import {
   type Participant,
 } from 'livekit-client';
 import { useAuth } from './auth';
+import {
+  playVcConnectSound,
+  playVcDisconnectSound,
+  playMicMuteSound,
+  playMicUnmuteSound,
+} from './soundEffects';
 
 export interface VoiceParticipant {
   identity: string;
@@ -126,6 +132,7 @@ export const VoiceProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (roomRef.current) {
       roomRef.current.disconnect();
       roomRef.current = null;
+      playVcDisconnectSound();
     }
 
     try {
@@ -175,6 +182,7 @@ export const VoiceProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setIsInCall(true);
         setActiveChannelSlug(slug);
         setActiveChannelName(name);
+        playVcConnectSound();
         try {
           sessionStorage.setItem('atria_active_vc_slug', slug);
           sessionStorage.setItem('atria_active_vc_name', name);
@@ -252,6 +260,11 @@ export const VoiceProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const newMute = !isMuted;
     await roomRef.current.localParticipant.setMicrophoneEnabled(!newMute);
     setIsMuted(newMute);
+    if (newMute) {
+      playMicMuteSound();
+    } else {
+      playMicUnmuteSound();
+    }
     syncParticipants();
   };
 
@@ -260,17 +273,19 @@ export const VoiceProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!isInCall || !isPushToTalk) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && e.target === document.body) {
+      if (e.code === 'Space' && e.target === document.body && isMuted) {
         e.preventDefault();
         roomRef.current?.localParticipant.setMicrophoneEnabled(true);
         setIsMuted(false);
+        playMicUnmuteSound();
       }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && !isMuted) {
         roomRef.current?.localParticipant.setMicrophoneEnabled(false);
         setIsMuted(true);
+        playMicMuteSound();
       }
     };
 
@@ -280,7 +295,7 @@ export const VoiceProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [isInCall, isPushToTalk]);
+  }, [isInCall, isPushToTalk, isMuted]);
 
   // Page unload & Refresh cleanup: send beacon to leave cleanly
   useEffect(() => {
