@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { requireAuth, requireRole, type AppEnv } from '../middlewares/auth.js';
 
-export const clientLogRouter = new Hono();
+export const clientLogRouter = new Hono<AppEnv>();
 
 const clientLogSchema = z.object({
   route: z.string().max(100),
@@ -63,7 +64,7 @@ clientLogRouter.post('/', async (c) => {
  * GET /api/client-log
  * Returns error signatures and counts for admin observability.
  */
-clientLogRouter.get('/', async (c) => {
+clientLogRouter.get('/', requireAuth, requireRole(['admin', 'mod']), async (c) => {
   return c.json({
     ok: true,
     totalLogs: clientLogs.length,
