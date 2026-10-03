@@ -49,7 +49,7 @@ http://beta.atriafiles.social {
 https://atriafiles.social {
     import security_and_hardening
 
-    # Probes and Information-Leak Blocker Handler
+    # 1. Block sensitive paths, dotfiles (except .well-known), source maps, and scanner probes with 404
     @blocked {
         path /.*
         not path /.well-known/*
@@ -73,7 +73,7 @@ https://atriafiles.social {
         respond "" 404
     }
 
-    # WebSocket Chat Proxy Handler
+    # 2. WebSocket Chat Proxy Handler
     handle /ws {
         reverse_proxy api:3000 {
             header_up Host {host}
@@ -83,7 +83,7 @@ https://atriafiles.social {
         }
     }
 
-    # LiveKit Voice Signaling Proxy Handlers (/rtc, /rtc/v1, /livekit)
+    # 3. LiveKit Voice Signaling Proxy Handlers (/rtc, /rtc/v1, /livekit)
     handle /rtc* {
         reverse_proxy livekit:7880 {
             header_up Host {host}
@@ -103,7 +103,7 @@ https://atriafiles.social {
         }
     }
 
-    # API Endpoints Proxy Handler
+    # 4. API Endpoints Proxy Handler (Returns actual API response or API 404, NEVER index.html)
     handle /api/* {
         reverse_proxy api:3000 {
             header_up Host {host}
@@ -113,26 +113,33 @@ https://atriafiles.social {
         }
     }
 
-    # Static Web Client Handler
+    # 5. Static Assets (Real 404 for missing hashed assets, long immutable cache)
+    handle /assets/* {
+        root * /srv/web
+        header Cache-Control "public, max-age=31536000, immutable"
+        file_server
+    }
+
+    handle /icons/* {
+        root * /srv/web
+        header Cache-Control "public, max-age=31536000, immutable"
+        file_server
+    }
+
+    # 6. Catch-All SPA Fallback Router with no-cache HTML headers
     handle {
         root * /srv/web
 
-        @immutable_assets {
-            path /assets/*
-            path /icons/*
-        }
-        header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
-
-        @no_cache_files {
+        @html_files {
             path /
             path /index.html
             path /manifest.webmanifest
             path /registerSW.js
             path /sw.js
         }
-        header @no_cache_files Cache-Control "no-cache, no-store, must-revalidate"
+        header @html_files Cache-Control "no-cache, no-store, must-revalidate"
 
-        try_files {path} /index.html
+        try_files {path} {path}/index.html /index.html
         file_server
     }
 
@@ -160,7 +167,7 @@ https://beta.atriafiles.social {
         X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
     }
 
-    # Probes and Information-Leak Blocker Handler
+    # 1. Block sensitive paths, dotfiles (except .well-known), source maps, and scanner probes with 404
     @blocked {
         path /.*
         not path /.well-known/*
@@ -184,7 +191,7 @@ https://beta.atriafiles.social {
         respond "" 404
     }
 
-    # WebSocket Chat Proxy Handler
+    # 2. WebSocket Chat Proxy Handler
     handle /ws {
         reverse_proxy api:3000 {
             header_up Host {host}
@@ -194,7 +201,7 @@ https://beta.atriafiles.social {
         }
     }
 
-    # LiveKit Voice Signaling Proxy Handlers (/rtc, /rtc/v1, /livekit)
+    # 3. LiveKit Voice Signaling Proxy Handlers (/rtc, /rtc/v1, /livekit)
     handle /rtc* {
         reverse_proxy livekit:7880 {
             header_up Host {host}
@@ -214,7 +221,7 @@ https://beta.atriafiles.social {
         }
     }
 
-    # API Endpoints Proxy Handler
+    # 4. API Endpoints Proxy Handler (Returns actual API response or API 404, NEVER index.html)
     handle /api/* {
         reverse_proxy api:3000 {
             header_up Host {host}
@@ -224,26 +231,33 @@ https://beta.atriafiles.social {
         }
     }
 
-    # Static Web Client Handler
+    # 5. Static Assets (Real 404 for missing hashed assets, long immutable cache)
+    handle /assets/* {
+        root * /srv/web
+        header Cache-Control "public, max-age=31536000, immutable"
+        file_server
+    }
+
+    handle /icons/* {
+        root * /srv/web
+        header Cache-Control "public, max-age=31536000, immutable"
+        file_server
+    }
+
+    # 6. Catch-All SPA Fallback Router with no-cache HTML headers
     handle {
         root * /srv/web
 
-        @immutable_assets {
-            path /assets/*
-            path /icons/*
-        }
-        header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
-
-        @no_cache_files {
+        @html_files {
             path /
             path /index.html
             path /manifest.webmanifest
             path /registerSW.js
             path /sw.js
         }
-        header @no_cache_files Cache-Control "no-cache, no-store, must-revalidate"
+        header @html_files Cache-Control "no-cache, no-store, must-revalidate"
 
-        try_files {path} /index.html
+        try_files {path} {path}/index.html /index.html
         file_server
     }
 

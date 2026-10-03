@@ -60,27 +60,25 @@ export default defineConfig(({ mode }) => {
               purpose: 'any maskable',
             },
             {
-              src: '/apple-touch-icon.png',
-              sizes: '180x180',
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
               type: 'image/png',
             },
           ],
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-          runtimeCaching: [
-            {
-              urlPattern: ({ url }) => url.pathname.startsWith('/api'),
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'api-cache',
-                networkTimeoutSeconds: 3,
-                expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 5 * 60, // 5 minutes
-                },
-              },
-            },
+          skipWaiting: true,
+          clientsClaim: true,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [
+            /^\/api/,
+            /^\/ws/,
+            /^\/rtc/,
+            /^\/livekit/,
+            /^\/\.well-known/,
+            /^\/assets/,
+            /\.[a-zA-Z0-9]+$/,
           ],
         },
       }),

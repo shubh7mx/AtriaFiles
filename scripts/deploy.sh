@@ -4,8 +4,8 @@
 # Guarantees:
 # - Zero Data Loss (Postgres named volume untouched, additive migrations only)
 # - No User Logouts (Persistent database sessions & static HMAC/SESSION secrets)
-# - Hitless Static Asset Updates (Caddy in-memory config reload)
-# - Fast Rollback capability
+# - Hitless Static Asset Updates & Automatic SPA Fallback
+# - Deep-Link Route Validation with Automatic Rollback
 # Usage: ./scripts/deploy.sh [branch_name]
 # ==============================================================================
 set -euo pipefail
@@ -40,7 +40,7 @@ fi
 echo "🐳 [Deploy] Building updated production containers..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build api
 
-# 4. Extract updated static web assets for Caddy (Zero downtime file swap)
+# 4. Extract updated static web assets for Caddy (Clean swap)
 echo "📦 [Deploy] Extracting static web build for Caddy..."
 sudo docker rm -f temp_extract 2>/dev/null || true
 sudo docker create --name temp_extract "$LATEST_TAG"
@@ -66,7 +66,7 @@ docker compose --env-file "$ENV_FILE" --profile voice -f "$COMPOSE_FILE" up -d -
 echo "🌐 [Deploy] Reloading Caddy in-memory..."
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null || true
 
-# 9. Health verification
+# 9. Health & Deep-Link verification
 echo "🏥 [Deploy] Verifying healthcheck..."
 HEALTHY=false
 for i in {1..10}; do
@@ -78,11 +78,27 @@ for i in {1..10}; do
     sleep 1
 done
 
+# 10. Deep-Link verification for SPA routing
+echo "🔗 [Deploy] Verifying SPA deep-link routing..."
+DEEPLINK_OK=false
 if [ "$HEALTHY" = true ]; then
+    HOME_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/home || true)
+    ROOM_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/rooms/general || true)
+    ASSET_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/assets/non_existent.js || true)
+    PROBE_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/.env || true)
+
+    if [ "$HOME_STATUS" = "200" ] && [ "$ROOM_STATUS" = "200" ] && [ "$ASSET_STATUS" = "404" ] && [ "$PROBE_STATUS" = "404" ]; then
+        DEEPLINK_OK=true
+    else
+        echo "❌ Deep-link check failed: /home ($HOME_STATUS), /rooms/general ($ROOM_STATUS), asset ($ASSET_STATUS), probe ($PROBE_STATUS)"
+    fi
+fi
+
+if [ "$HEALTHY" = true ] && [ "$DEEPLINK_OK" = true ]; then
     echo "🎉 [Deploy] Smooth deployment of $DEPLOY_COMMIT completed successfully!"
-    echo "✨ Users remain logged in, database records preserved, zero downtime."
+    echo "✨ All deep-link routes verified, users remain logged in, zero data loss."
 else
-    echo "❌ [Deploy] Healthcheck FAILED! Rolling back to previous image tag..."
+    echo "❌ [Deploy] Health or Deep-Link check FAILED! Initiating automatic rollback..."
     if docker image inspect "$PREV_TAG" >/dev/null 2>&1; then
         docker tag "$PREV_TAG" "$LATEST_TAG"
         docker compose --env-file "$ENV_FILE" --profile voice -f "$COMPOSE_FILE" up -d --no-deps api
