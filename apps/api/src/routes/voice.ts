@@ -22,7 +22,7 @@ function getMinAccountAgeDays(): number {
   if (process.env.VOICE_MIN_ACCOUNT_AGE_DAYS !== undefined) {
     return Number.parseInt(process.env.VOICE_MIN_ACCOUNT_AGE_DAYS, 10);
   }
-  return 0; // Day 0 voice access enabled
+  return 3;
 }
 
 // Active voice sessions tracking: userId -> { channelSlug, participantId, joinedAt }
