@@ -83,8 +83,17 @@ https://atriafiles.social {
         }
     }
 
-    # LiveKit Voice Signaling Proxy Handler
-    handle /livekit/* {
+    # LiveKit Voice Signaling Proxy Handlers (/rtc, /rtc/v1, /livekit)
+    handle /rtc* {
+        reverse_proxy livekit:7880 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    handle /livekit* {
         uri strip_prefix /livekit
         reverse_proxy livekit:7880 {
             header_up Host {host}
@@ -185,8 +194,17 @@ https://beta.atriafiles.social {
         }
     }
 
-    # LiveKit Voice Signaling Proxy Handler
-    handle /livekit/* {
+    # LiveKit Voice Signaling Proxy Handlers (/rtc, /rtc/v1, /livekit)
+    handle /rtc* {
+        reverse_proxy livekit:7880 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    handle /livekit* {
         uri strip_prefix /livekit
         reverse_proxy livekit:7880 {
             header_up Host {host}

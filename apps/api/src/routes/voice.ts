@@ -16,7 +16,7 @@ export const voiceRouter = new Hono<AppEnv>();
 
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY || 'devkey';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET || 'secretdevkey12345678901234567890';
-const LIVEKIT_URL = process.env.LIVEKIT_URL || 'wss://beta.atriafiles.social/livekit';
+const LIVEKIT_URL = process.env.LIVEKIT_URL || 'wss://beta.atriafiles.social';
 
 function getMinAccountAgeDays(): number {
   if (process.env.VOICE_MIN_ACCOUNT_AGE_DAYS !== undefined) {
