@@ -42,13 +42,13 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build api
 
 # 4. Extract updated static web assets for Caddy (Zero downtime file swap)
 echo "📦 [Deploy] Extracting static web build for Caddy..."
-docker rm -f temp_extract 2>/dev/null || true
-docker create --name temp_extract "$LATEST_TAG"
+sudo docker rm -f temp_extract 2>/dev/null || true
+sudo docker create --name temp_extract "$LATEST_TAG"
 sudo rm -rf ./apps/web/dist
-mkdir -p ./apps/web/dist
-docker cp temp_extract:/app/apps/web/dist/. ./apps/web/dist/
-docker rm -f temp_extract
-sudo chown -R ubuntu:ubuntu ./apps/web/dist
+sudo mkdir -p ./apps/web/dist
+sudo docker cp temp_extract:/app/apps/web/dist/. ./apps/web/dist/
+sudo docker rm -f temp_extract
+sudo chown -R ubuntu:ubuntu ./apps/web/dist 2>/dev/null || true
 
 # 5. Run database migrations (Additive, non-destructive)
 echo "🗄️ [Deploy] Running database migrations..."
