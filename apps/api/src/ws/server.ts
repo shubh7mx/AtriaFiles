@@ -17,6 +17,7 @@ import { eq, and, sql } from 'drizzle-orm';
 import { hub, moderateText } from '../lib/hub.js';
 import { hashSecret } from '../lib/crypto.js';
 import { SESSION_COOKIE_NAME } from '../middlewares/auth.js';
+import { env } from '../config.js';
 
 interface AuthenticatedUser {
   id: string;
@@ -88,6 +89,17 @@ export function setupWebSocketServer(server: HttpServerLike) {
 
     if (url.pathname !== '/ws') {
       return;
+    }
+
+    // Origin header check on WebSocket upgrade
+    const origin = req.headers.origin;
+    if (origin) {
+      const cleanOrigin = origin.replace(/\/+$/, '');
+      if (!env.ALLOWED_ORIGINS.includes(cleanOrigin) && cleanOrigin !== env.WEB_ORIGIN) {
+        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
     }
 
     try {

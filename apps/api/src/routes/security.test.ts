@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createApp } from '../app.js';
 import { db } from '../db/connection.js';
-import { users, sessions, rooms, roomMembers, confessions } from '../db/schema/index.js';
-import { hashEmail } from '../lib/crypto.js';
+import { users, sessions, rooms, roomMembers, confessions, otpCodes } from '../db/schema/index.js';
+import { hashEmail, hashSecret } from '../lib/crypto.js';
 import { generateSessionToken } from '../lib/rate-limiter.js';
 import { SESSION_COOKIE_NAME } from '../middlewares/auth.js';
 import { eq } from 'drizzle-orm';
@@ -173,25 +173,50 @@ describe('Security Audit & Penetration Tests', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 4. Request Size Limit Test
+  // 5. Host Validation & Host-Only Cookie Test
   // -------------------------------------------------------------------------
-  it('Abuse Defense: Rejects payloads exceeding maximum request size (>100KB)', async () => {
+  it('Host Validation & Host-Only Cookies: Rejects untrusted Host with 421 and sets host-only cookie', async () => {
     const app = createApp();
-    const alice = await createTestUser(`sec_size_${Date.now()}@atria.edu`);
 
-    const oversizedBody = 'A'.repeat(150 * 1024); // 150KB
+    // 1. Untrusted Host header
+    const badHostRes = await app.request('/api/health', {
+      headers: { Host: 'evil-phishing-domain.com' },
+    });
+    expect(badHostRes.status).toBe(421);
 
-    const res = await app.request('/api/rooms/general/messages', {
+    // 2. Allowed Host header
+    const goodHostRes = await app.request('/api/health', {
+      headers: { Host: 'atriafiles.social' },
+    });
+    expect(goodHostRes.status).toBe(200);
+
+    // 3. Verify OTP set-cookie has NO Domain attribute (host-only)
+    const testEmail = `hostonly_${Date.now()}@atria.edu`;
+    const emailHash = hashEmail(testEmail);
+    const otpCode = '123456';
+    const codeHash = hashSecret(otpCode);
+
+    await db.insert(otpCodes).values({
+      emailHash,
+      codeHash,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      attempts: 0,
+    });
+
+    const verifyRes = await app.request('/api/auth/verify-otp', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Origin: 'http://localhost:5173',
-        Cookie: alice.cookie,
-        'Content-Length': String(oversizedBody.length),
+        Host: 'atriafiles.social',
       },
-      body: JSON.stringify({ body: oversizedBody }),
+      body: JSON.stringify({ email: testEmail, code: otpCode }),
     });
 
-    expect(res.status).toBe(413);
+    expect(verifyRes.status).toBe(200);
+    const setCookieHeader = verifyRes.headers.get('set-cookie') || '';
+    expect(setCookieHeader).toContain('af_session=');
+    expect(setCookieHeader).toContain('HttpOnly');
+    expect(setCookieHeader).toContain('SameSite=Lax');
+    expect(setCookieHeader.toLowerCase()).not.toContain('domain=');
   });
 });

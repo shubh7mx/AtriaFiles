@@ -41,14 +41,36 @@ export function createApp() {
   // 2. Global Security Headers (CSP, HSTS, X-Content-Type-Options, Permissions-Policy, Frame-Ancestors)
   app.use('*', securityHeadersMiddleware);
 
-  // 3. Global Request Body Size Limiter (100KB max payload)
+  // 3. Host Header Validation & Indexing Policy
+  app.use('*', async (c, next) => {
+    const rawHost = c.req.header('host') || '';
+    const host = rawHost.split(':')[0]?.toLowerCase() || '';
+
+    // If host header is provided, validate against ALLOWED_HOSTS (421 Misdirected Request)
+    if (host && !env.ALLOWED_HOSTS.includes(host)) {
+      return c.text('Misdirected Request', 421);
+    }
+
+    // Indexing header: noindex on non-production, beta host, or when ALLOW_INDEXING=false
+    if (!env.ALLOW_INDEXING || host === 'beta.atriafiles.social') {
+      c.header('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+    }
+
+    return next();
+  });
+
+  // 4. Global Request Body Size Limiter (100KB max payload)
   app.use('/api/*', requestSizeLimiter(100 * 1024));
 
-  // 4. CORS: STRICTLY whitelist WEB_ORIGIN only with credentials enabled
+  // 5. CORS: Check against ALLOWED_ORIGINS with credentials enabled
   app.use(
     '/api/*',
     cors({
-      origin: env.WEB_ORIGIN,
+      origin: (origin) => {
+        if (!origin) return env.ALLOWED_ORIGINS[0] || '*';
+        const clean = origin.replace(/\/+$/, '');
+        return env.ALLOWED_ORIGINS.includes(clean) ? origin : null;
+      },
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-request-id'],
       credentials: true,
@@ -56,7 +78,7 @@ export function createApp() {
     }),
   );
 
-  // 5. CSRF origin verification on non-GET endpoints & session cookie parsing
+  // 6. CSRF origin verification on non-GET endpoints & session cookie parsing
   app.use('/api/*', csrfProtection);
   app.use('/api/*', sessionMiddleware);
 

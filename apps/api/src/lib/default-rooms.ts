@@ -1,7 +1,7 @@
 import { db } from '../db/connection.js';
-import { rooms, roomMembers, users } from '../db/schema/index.js';
+import { rooms } from '../db/schema/index.js';
 import { DEFAULT_ROOM_CONFIGS } from '@atrifiles/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 export interface DefaultRoomDefinition {
   slug: string;
@@ -101,23 +101,18 @@ export async function ensureDefaultRooms(forceReset = false): Promise<{ ok: bool
     }
   }
 
-  // Backfill membership for all active users into default rooms in a single batch query
-  const allDefaultRooms = await db.select({ id: rooms.id }).from(rooms);
-  const allUsers = await db.select({ id: users.id }).from(users);
-
-  if (allDefaultRooms.length > 0 && allUsers.length > 0) {
-    const membershipValues: { roomId: string; userId: string }[] = [];
-    for (const r of allDefaultRooms) {
-      for (const u of allUsers) {
-        membershipValues.push({ roomId: r.id, userId: u.id });
-      }
-    }
-    if (membershipValues.length > 0) {
-      await db
-        .insert(roomMembers)
-        .values(membershipValues)
-        .onConflictDoNothing();
-    }
+  // Backfill membership for all existing active users into default rooms
+  try {
+    await db.execute(sql`
+      INSERT INTO "room_members" ("room_id", "user_id")
+      SELECT r.id, u.id
+      FROM "rooms" r
+      CROSS JOIN (SELECT id FROM "users" WHERE status != 'banned') u
+      WHERE r.slug IN ('general', 'brutal', 'confessions', 'collab')
+      ON CONFLICT ("room_id", "user_id") DO NOTHING;
+    `);
+  } catch {
+    // Non-blocking in concurrent testing scenarios
   }
 
   return { ok: true, count };

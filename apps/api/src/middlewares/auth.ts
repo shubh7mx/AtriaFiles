@@ -26,8 +26,11 @@ export const csrfProtection: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   const origin = c.req.header('origin');
-  if (origin && origin !== env.WEB_ORIGIN) {
-    return c.json({ ok: false, error: 'CSRF Origin validation failed' }, 403);
+  if (origin) {
+    const cleanOrigin = origin.replace(/\/+$/, '');
+    if (!env.ALLOWED_ORIGINS.includes(cleanOrigin) && cleanOrigin !== env.WEB_ORIGIN) {
+      return c.json({ ok: false, error: 'CSRF Origin validation failed' }, 403);
+    }
   }
 
   return next();
