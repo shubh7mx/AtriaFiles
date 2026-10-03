@@ -16,6 +16,8 @@ import { Avatar, SheetModal, Button, Icon, UserTags } from '../ui';
 import { QuickSwitcherModal } from '../navigation/QuickSwitcherModal';
 import { NotificationDropdown } from '../notifications/NotificationDropdown';
 import { PrivacyShield } from './PrivacyShield';
+import { MobileFloatingNav } from './MobileFloatingNav';
+import { SmartPwaInstallPrompt } from './SmartPwaInstallPrompt';
 import { useAuth } from '../../lib/auth';
 import { type GroupedRoomsResponse } from '@atrifiles/shared';
 
@@ -597,6 +599,11 @@ export const AppShell: React.FC<AppShellProps> = ({
           </button>
         </div>
       </SheetModal>
+      {/* Smart PWA Install Prompt (touch mobile only, snoozed & non-intrusive) */}
+      <SmartPwaInstallPrompt />
+
+      {/* Mobile Floating Nav (58px floating pill) */}
+      <MobileFloatingNav />
     </div>
   );
 };

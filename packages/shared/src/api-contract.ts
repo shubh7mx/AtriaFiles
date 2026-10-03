@@ -115,6 +115,10 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   { method: 'GET', path: '/api/media/gifs/trending', description: 'Get family-safe trending GIFs', authRequired: true },
   { method: 'GET', path: '/api/media/gifs/search', description: 'Search family-safe GIFs', authRequired: true },
 
+  // Feature Flags
+  { method: 'GET', path: '/api/flags', description: 'Get live launch feature flags', authRequired: false },
+  { method: 'POST', path: '/api/flags/:key', description: 'Update feature flag', authRequired: true },
+
   // Transparency
   { method: 'GET', path: '/api/transparency', description: 'Get small-cell suppressed transparency statistics', authRequired: false },
 

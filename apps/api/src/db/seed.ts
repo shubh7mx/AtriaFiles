@@ -19,7 +19,7 @@ export async function seedDatabase(options: SeedOptions = { closePool: true, for
       {
         slug: 'general',
         name: 'General Lounge',
-        description: 'Open campus chat for daily discussion, coursework questions, and campus life.',
+        description: 'Casual chat about campus life, classes and everything else.',
         rulesBlurb: '1. Strict student privacy.\n2. Zero harassment or faculty doxxing.\n3. Respect space boundaries.',
         pinnedMessage: 'Welcome to General Lounge. Keep discussions respectful and follow campus safety rules.',
         type: 'chat' as const,
@@ -29,7 +29,7 @@ export async function seedDatabase(options: SeedOptions = { closePool: true, for
       {
         slug: 'brutal',
         name: 'Brutal Feedback',
-        description: 'Honest criticism of campus policies, facilities, and processes. Focus on systems, never individuals.',
+        description: 'Honest feedback about courses, facilities and processes. Not about people.',
         rulesBlurb: '1. Talk about the course or process, not the person.\n2. Protected names are strictly blocked.\n3. Upvote existing topics instead of posting duplicates.',
         pinnedMessage: 'Brutal Feedback is for improving campus processes and facilities. No attacks on individuals.',
         type: 'feedback' as const,
@@ -39,7 +39,7 @@ export async function seedDatabase(options: SeedOptions = { closePool: true, for
       {
         slug: 'confessions',
         name: 'Confessions',
-        description: 'Unfiltered anonymous campus thoughts, secrets, and stories.',
+        description: 'Anonymous confessions, reviewed by moderators before they appear.',
         rulesBlurb: '1. No names, phone numbers, or social handles.\n2. Submissions undergo random delayed publication.\n3. Self-harm mentions trigger counselor support.',
         pinnedMessage: 'All submissions are verified and published with a random delay to preserve anonymity.',
         type: 'cards_confession' as const,
@@ -49,7 +49,7 @@ export async function seedDatabase(options: SeedOptions = { closePool: true, for
       {
         slug: 'collab',
         name: 'Project Collab',
-        description: 'Find team members for hackathons, study groups, and student projects.',
+        description: 'Find teammates for hackathons, study groups and side projects.',
         rulesBlurb: '1. Clear project scope and required skills.\n2. Inactive projects expire after 30 days.\n3. Leaving opens spots for other students.',
         pinnedMessage: 'Connect with teammates, form squads, and collaborate on student projects.',
         type: 'cards_collab' as const,

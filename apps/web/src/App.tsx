@@ -32,6 +32,7 @@ const PrivacyCenterPage = lazy(() => import('./pages/PrivacyCenterPage').then((m
 const TransparencyPage = lazy(() => import('./pages/TransparencyPage').then((m) => ({ default: m.TransparencyPage })));
 const VerifyBuildPage = lazy(() => import('./pages/VerifyBuildPage').then((m) => ({ default: m.VerifyBuildPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const AdminLaunchBoard = lazy(() => import('./pages/admin/AdminLaunchBoard').then((m) => ({ default: m.AdminLaunchBoard })));
 const AdminDiagnosticsView = lazy(() => import('./pages/admin/AdminDiagnosticsView').then((m) => ({ default: m.AdminDiagnosticsView })));
 const UserProfilePage = lazy(() => import('./pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -301,6 +302,17 @@ export function App() {
                       <ProtectedRoute allowedRoles={['admin', 'mod']}>
                         <AppShell>
                           <AdminPage />
+                        </AppShell>
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  <Route
+                    path="/admin/launch"
+                    element={
+                      <ProtectedRoute allowedRoles={['admin']}>
+                        <AppShell>
+                          <AdminLaunchBoard />
                         </AppShell>
                       </ProtectedRoute>
                     }
