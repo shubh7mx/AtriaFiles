@@ -6,6 +6,8 @@ import { ActionModalProvider } from './components/modals/ActionModalProvider';
 import { AppShell } from './components/layout/AppShell';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { AuthProvider } from './lib/auth';
+import { VoiceProvider } from './lib/voiceContext';
+import { VoiceMiniPlayer } from './components/voice/VoiceMiniPlayer';
 import { ProtectedRoute } from './lib/ProtectedRoute';
 
 // Route-based code splitting & Lazy Loading
@@ -38,11 +40,15 @@ export function App() {
 
   return (
     <AuthProvider>
-      <ToastProvider>
-        <ActionModalProvider>
-          <div className="w-full h-full bg-[#07070A] text-[#ECECF1] selection:bg-[#E5202F]/30 selection:text-white">
-            {/* Ambient underground red haze & static grain */}
-            <AmbientBackground />
+      <VoiceProvider>
+        <ToastProvider>
+          <ActionModalProvider>
+            <div className="w-full h-full bg-[#07070A] text-[#ECECF1] selection:bg-[#E5202F]/30 selection:text-white">
+              {/* Ambient underground red haze & static grain */}
+              <AmbientBackground />
+
+              {/* Persistent Voice In-Call Mini Player */}
+              <VoiceMiniPlayer />
 
             {/* Dev-only capability and performance debug badge */}
             <DebugBadge />
@@ -255,6 +261,7 @@ export function App() {
           </div>
         </ActionModalProvider>
       </ToastProvider>
-    </AuthProvider>
-  );
+    </VoiceProvider>
+  </AuthProvider>
+);
 }

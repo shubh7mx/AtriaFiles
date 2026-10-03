@@ -888,3 +888,80 @@ export const settings = pgTable(
   },
   (table) => [index('settings_key_idx').on(table.key)],
 );
+
+// ---------------------------------------------------------------------------
+// 29. Voice Channels
+// ---------------------------------------------------------------------------
+export const voiceChannels = pgTable(
+  'voice_channels',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    slug: varchar('slug', { length: 64 }).notNull().unique(),
+    name: varchar('name', { length: 80 }).notNull(),
+    description: text('description').notNull().default(''),
+    isDefault: boolean('is_default').notNull().default(false),
+    isLocked: boolean('is_locked').notNull().default(false),
+    maxParticipants: integer('max_participants').notNull().default(25),
+    allowedAffiliations: jsonb('allowed_affiliations').notNull().default(['student', 'faculty', 'staff', 'alumni']),
+    linkedRoomId: uuid('linked_room_id').references(() => rooms.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex('voice_channels_slug_idx').on(table.slug),
+    index('voice_channels_default_idx').on(table.isDefault),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 30. Voice Bans
+// ---------------------------------------------------------------------------
+export const voiceBans = pgTable(
+  'voice_bans',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelSlug: varchar('channel_slug', { length: 64 }).notNull(), // 'global' or room slug
+    until: timestamp('until', { withTimezone: true }), // null = permanent
+    reason: text('reason').notNull().default('Voice moderation action'),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('voice_bans_user_channel_idx').on(table.userId, table.channelSlug),
+    index('voice_bans_until_idx').on(table.until),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 31. Voice Reports
+// ---------------------------------------------------------------------------
+export const voiceReports = pgTable(
+  'voice_reports',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    reporterId: uuid('reporter_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelSlug: varchar('channel_slug', { length: 64 }).notNull(),
+    reason: text('reason').notNull(),
+    details: text('details'),
+    participantSnapshot: jsonb('participant_snapshot').notNull().default([]), // List of handles & mic-holding states
+    status: varchar('status', { length: 32 }).notNull().default('open'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('voice_reports_channel_idx').on(table.channelSlug),
+    index('voice_reports_status_idx').on(table.status),
+  ],
+);

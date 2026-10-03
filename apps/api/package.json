@@ -24,6 +24,7 @@
     "dotenv": "^17.3.1",
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.12",
+    "livekit-server-sdk": "^2.19.1",
     "nodemailer": "^10.0.13",
     "pg": "^8.23.1",
     "web-push": "^3.6.7",

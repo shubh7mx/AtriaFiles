@@ -1,5 +1,6 @@
 # Local dev infrastructure for AtriaFiles.
 #   - db: PostgreSQL 16 (data kept in the named volume `atrifiles_pgdata`)
+#   - livekit: LiveKit SFU (WebRTC Audio Server for voice foundation)
 # Start/stop with `npm run db:up` / `npm run db:down`.
 name: atrifiles
 
@@ -15,13 +16,24 @@ services:
     ports:
       - '5434:5432'
     volumes:
-      # Named volume => data survives `db:down` (use `db:reset` to wipe it).
       - atrifiles_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U atrifiles -d atrifiles']
       interval: 5s
       timeout: 5s
       retries: 10
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: atrifiles-livekit
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml --dev
+    ports:
+      - '7880:7880'       # HTTP / WebSocket Signaling
+      - '7881:7881'       # WebRTC TCP fallback
+      - '50000-50100:50000-50100/udp' # WebRTC media UDP
+    volumes:
+      - ./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro
 
 volumes:
   atrifiles_pgdata:

@@ -1,5 +1,5 @@
 import { db, pool } from './connection.js';
-import { rooms, settings } from './schema/index.js';
+import { rooms, voiceChannels, settings } from './schema/index.js';
 import { DEFAULT_ROOM_CONFIGS } from '@atrifiles/shared';
 import { eq } from 'drizzle-orm';
 
@@ -108,7 +108,29 @@ export async function seedDatabase(options: SeedOptions = { closePool: true, for
     }
 
     // -----------------------------------------------------------------------
-    // 2. Global Safety & Platform Settings
+    // 2. Default Voice Channels (General Voice Drop-In)
+    // -----------------------------------------------------------------------
+    const defaultVoiceChannels = [
+      {
+        slug: 'general',
+        name: 'General Lounge Voice',
+        description: 'Drop-in voice channel for casual campus conversations and study banter.',
+        isDefault: true,
+        isLocked: false,
+        maxParticipants: 25,
+      },
+    ];
+
+    for (const vc of defaultVoiceChannels) {
+      await db
+        .insert(voiceChannels)
+        .values(vc)
+        .onConflictDoNothing();
+      console.log(`[db:seed] Seeded voice channel: #${vc.slug}`);
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. Global Safety & Platform Settings
     // -----------------------------------------------------------------------
     const defaultSettings = [
       {
