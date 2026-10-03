@@ -55,6 +55,8 @@ export function useRoomSocket({
 
   // Subscribe to connection state changes
   useEffect(() => {
+    setIsConnected(wsManager.getConnected());
+    wsManager.connect();
     const unsubscribe = wsManager.onConnectionChange((connected) => {
       setIsConnected(connected);
     });
