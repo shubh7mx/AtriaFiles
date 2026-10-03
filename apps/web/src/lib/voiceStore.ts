@@ -144,7 +144,7 @@ class VoiceStore {
         this.state = 'failed';
         this.failureReason = data.error?.message || data.error || 'Failed to obtain access token';
         this.notify();
-        return { ok: false, error: this.failureReason };
+        return { ok: false, error: this.failureReason || 'Failed to obtain access token' };
       }
 
       if (this.room) {
@@ -233,8 +233,12 @@ class VoiceStore {
       const wsUrl = data.serverUrl || (window.location.protocol === 'https:' ? 'wss:' : 'ws:') + `//${window.location.host}`;
       await room.connect(wsUrl, data.token);
 
-      // Start with mic muted
-      await room.localParticipant.setMicrophoneEnabled(false);
+      // Start with microphone initially muted
+      try {
+        await room.localParticipant.setMicrophoneEnabled(false);
+      } catch {
+        // Ignore mic permission on initial passive join
+      }
       this.isMuted = true;
       this.syncParticipants();
       this.notify();
@@ -245,7 +249,7 @@ class VoiceStore {
       this.state = 'failed';
       this.failureReason = err?.message || 'Failed to connect to voice';
       this.notify();
-      return { ok: false, error: this.failureReason };
+      return { ok: false, error: this.failureReason || undefined };
     }
   }
 
