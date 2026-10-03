@@ -21,6 +21,7 @@
     "@atrifiles/shared": "*",
     "@hono/node-server": "^2.1.3",
     "@types/web-push": "^3.6.4",
+    "argon2": "^0.45.1",
     "dotenv": "^17.3.1",
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.12",

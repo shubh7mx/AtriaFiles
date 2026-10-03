@@ -48,6 +48,7 @@ export const users = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     // Strictly HMAC-SHA256 hex string — never plaintext email
     emailHash: varchar('email_hash', { length: 64 }).notNull(),
+    emailHashVersion: smallint('email_hash_version').notNull().default(1),
     // Anonymous handle e.g. "RedFox42"
     handle: varchar('handle', { length: 32 }).notNull(),
     avatarConfig: jsonb('avatar_config'),

@@ -10,6 +10,7 @@ import { VoiceProvider } from './lib/voiceContext';
 import { VoiceMiniPlayer } from './components/voice/VoiceMiniPlayer';
 import { VoiceChannelModal } from './components/voice/VoiceChannelModal';
 import { ProtectedRoute } from './lib/ProtectedRoute';
+import { QuickHideProvider } from './components/layout/QuickHideProvider';
 
 // Route-based code splitting & Lazy Loading
 const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
@@ -27,6 +28,9 @@ const TermsPage = lazy(() => import('./pages/TermsPage').then((m) => ({ default:
 const GrievancePage = lazy(() => import('./pages/GrievancePage').then((m) => ({ default: m.GrievancePage })));
 const SecurityPolicyPage = lazy(() => import('./pages/SecurityPolicyPage').then((m) => ({ default: m.SecurityPolicyPage })));
 const RulesPage = lazy(() => import('./pages/RulesPage').then((m) => ({ default: m.RulesPage })));
+const PrivacyCenterPage = lazy(() => import('./pages/PrivacyCenterPage').then((m) => ({ default: m.PrivacyCenterPage })));
+const TransparencyPage = lazy(() => import('./pages/TransparencyPage').then((m) => ({ default: m.TransparencyPage })));
+const VerifyBuildPage = lazy(() => import('./pages/VerifyBuildPage').then((m) => ({ default: m.VerifyBuildPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const AdminDiagnosticsView = lazy(() => import('./pages/admin/AdminDiagnosticsView').then((m) => ({ default: m.AdminDiagnosticsView })));
 const UserProfilePage = lazy(() => import('./pages/UserProfilePage').then((m) => ({ default: m.UserProfilePage })));
@@ -49,9 +53,10 @@ export function App() {
   return (
     <AuthProvider>
       <VoiceProvider>
-        <ToastProvider>
-          <ActionModalProvider>
-            <div className="w-full h-full bg-[#07070A] text-[#ECECF1] selection:bg-[#E5202F]/30 selection:text-white">
+        <QuickHideProvider>
+          <ToastProvider>
+            <ActionModalProvider>
+              <div className="w-full h-full bg-[#07070A] text-[#ECECF1] selection:bg-[#E5202F]/30 selection:text-white">
               {/* Ambient underground red haze & static grain */}
               <AmbientBackground />
 
@@ -127,6 +132,33 @@ export function App() {
                     element={
                       <PublicLayout>
                         <RulesPage />
+                      </PublicLayout>
+                    }
+                  />
+
+                  <Route
+                    path="/privacy-center"
+                    element={
+                      <PublicLayout>
+                        <PrivacyCenterPage />
+                      </PublicLayout>
+                    }
+                  />
+
+                  <Route
+                    path="/transparency"
+                    element={
+                      <PublicLayout>
+                        <TransparencyPage />
+                      </PublicLayout>
+                    }
+                  />
+
+                  <Route
+                    path="/verify"
+                    element={
+                      <PublicLayout>
+                        <VerifyBuildPage />
                       </PublicLayout>
                     }
                   />
@@ -300,7 +332,8 @@ export function App() {
           </div>
         </ActionModalProvider>
       </ToastProvider>
-    </VoiceProvider>
-  </AuthProvider>
+    </QuickHideProvider>
+  </VoiceProvider>
+</AuthProvider>
 );
 }

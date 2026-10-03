@@ -15,6 +15,7 @@ import {
 import { Avatar, SheetModal, Button, Icon, UserTags } from '../ui';
 import { QuickSwitcherModal } from '../navigation/QuickSwitcherModal';
 import { NotificationDropdown } from '../notifications/NotificationDropdown';
+import { PrivacyShield } from './PrivacyShield';
 import { useAuth } from '../../lib/auth';
 import { type GroupedRoomsResponse } from '@atrifiles/shared';
 
@@ -248,7 +249,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <aside className="hidden xl:flex flex-col justify-between w-70 shrink-0 border-r border-white/10 p-4 h-full bg-[#07070A] z-20 select-none min-h-0">
           {/* Fixed Top Block */}
           <div className="space-y-4 shrink-0">
-            {/* Logo Wordmark (Heading font, no trailing cursor) */}
+            {/* Logo Wordmark & Top Right Actions */}
             <div className="flex items-center justify-between px-1">
               <Link to="/home" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
                 <img
@@ -261,14 +262,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </span>
               </Link>
 
-              <button
-                type="button"
-                aria-label="Open Notifications"
-                onClick={() => setIsNotifOpen(true)}
-                className="p-1.5 rounded-lg text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors cursor-pointer relative"
-              >
-                <Bell className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1">
+                <PrivacyShield />
+                <button
+                  type="button"
+                  aria-label="Open Notifications"
+                  onClick={() => setIsNotifOpen(true)}
+                  className="p-1.5 rounded-lg text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors cursor-pointer relative"
+                >
+                  <Bell className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Quick Switcher Trigger Bar */}
