@@ -101,7 +101,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 alt="AtriaFiles Logo"
                 className="w-7 h-7 object-contain drop-shadow-[0_0_8px_rgba(229,32,47,0.4)]"
               />
-              <span className="font-bold text-base text-white tracking-tight">AtriaFiles</span>
+              <span className="font-bold text-base text-white tracking-tight">
+                AtriaFiles<span className="text-[#E5202F]">_</span>
+              </span>
             </Link>
           </div>
 

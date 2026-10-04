@@ -213,7 +213,7 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
               className="w-7 h-7 object-contain drop-shadow-[0_0_8px_rgba(229,32,47,0.3)]"
             />
             <span className="font-bold text-base tracking-tight text-white">
-              AtriaFiles
+              AtriaFiles<span className="text-[#E5202F]">_</span>
             </span>
           </Link>
 

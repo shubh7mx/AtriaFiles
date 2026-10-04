@@ -8,6 +8,7 @@ import {
   Image,
   UserPlus,
   Search,
+  Shield,
 } from 'lucide-react';
 import {
   Button,
@@ -129,6 +130,13 @@ export function AdminLaunchBoard() {
       description: 'Generates branded social preview cards for external sharing.',
       icon: Share2,
       recommended: false,
+    },
+    {
+      key: 'landing_censor_name' as any,
+      title: 'Obscure Campus Name in Headline (Atr*a)',
+      description: 'Obscures the campus name as Atr*a with red glowing asterisk in the public hero headline.',
+      icon: Shield,
+      recommended: true,
     },
     {
       key: 'indexing_enabled',

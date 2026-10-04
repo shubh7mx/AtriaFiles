@@ -20,9 +20,9 @@ flagsRouter.get('/', async (c) => {
 flagsRouter.post('/:key', requireAuth, requireRole(['admin']), async (c) => {
   const key = c.req.param('key') as keyof LaunchFeatureFlags;
   const body = await c.req.json().catch(() => ({}));
-  const enabled = Boolean(body.enabled);
+  const value = body.value !== undefined ? body.value : (body.enabled !== undefined ? Boolean(body.enabled) : true);
 
-  await updateLaunchFeatureFlag(key, enabled);
+  await updateLaunchFeatureFlag(key, value);
   const updatedFlags = await getLaunchFeatureFlags();
 
   return c.json({ ok: true, flags: updatedFlags });

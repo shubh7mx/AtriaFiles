@@ -41,7 +41,7 @@ export const Loader: React.FC<LoaderProps> = ({
   const [caretBlinks, setCaretBlinks] = useState(0);
 
   const shownTimestampRef = useRef<number | null>(forceShow ? Date.now() : null);
-  const fullText = 'AtriaFiles/';
+  const fullText = 'AtriaFiles';
 
   // System capability checks
   const isReducedMotion =

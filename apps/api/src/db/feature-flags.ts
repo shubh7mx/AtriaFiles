@@ -11,6 +11,8 @@ export interface LaunchFeatureFlags {
   gifs_enabled: boolean;
   signups_enabled: boolean;
   indexing_enabled: boolean;
+  landing_theme: string;
+  landing_censor_name: boolean;
 }
 
 export const DEFAULT_LAUNCH_FLAGS: LaunchFeatureFlags = {
@@ -23,6 +25,8 @@ export const DEFAULT_LAUNCH_FLAGS: LaunchFeatureFlags = {
   gifs_enabled: true,
   signups_enabled: true,
   indexing_enabled: false,
+  landing_theme: 'glass',
+  landing_censor_name: true,
 };
 
 let cachedFlags: LaunchFeatureFlags | null = null;
@@ -44,7 +48,11 @@ export async function getLaunchFeatureFlags(): Promise<LaunchFeatureFlags> {
 
     for (const r of rows) {
       if (r.key in flags) {
-        (flags as any)[r.key] = r.value === 'true' || r.value === true;
+        if (r.key === 'landing_theme') {
+          flags.landing_theme = typeof r.value === 'string' ? r.value : 'glass';
+        } else {
+          (flags as any)[r.key] = r.value === 'true' || r.value === true;
+        }
       }
     }
 
@@ -60,18 +68,18 @@ export async function getLaunchFeatureFlags(): Promise<LaunchFeatureFlags> {
 /**
  * Updates a feature flag in the settings table
  */
-export async function updateLaunchFeatureFlag(key: keyof LaunchFeatureFlags, enabled: boolean): Promise<void> {
+export async function updateLaunchFeatureFlag(key: keyof LaunchFeatureFlags, value: any): Promise<void> {
   await db
     .insert(settings)
     .values({
       key,
-      value: enabled as any,
+      value: typeof value === 'string' ? value : String(value),
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: settings.key,
       set: {
-        value: enabled as any,
+        value: typeof value === 'string' ? value : String(value),
         updatedAt: new Date(),
       },
     });
