@@ -1,67 +1,96 @@
 import { z } from 'zod';
 
+export const COLLAB_CATEGORIES = [
+  'Hackathon',
+  'Study group',
+  'Side project',
+  'Research',
+  'Startup',
+  'Club or event',
+  'Other',
+] as const;
+
+export type CollabCategory = (typeof COLLAB_CATEGORIES)[number];
+
+export const COLLAB_MEETING_MODES = ['Online', 'On campus', 'Both'] as const;
+export type CollabMeetingMode = (typeof COLLAB_MEETING_MODES)[number];
+
+// 1. Collab Profile DTO (Separated from main AtriaFiles handle)
+export interface CollabProfileDto {
+  id: string;
+  displayName: string;
+  semester: number;
+  branch: string;
+  skills: string[];
+  avatarSeed: number;
+  createdAt: string;
+  canChangeName: boolean;
+}
+
+export const createCollabProfileSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(2, 'Name must be at least 2 characters')
+    .max(24, 'Name cannot exceed 24 characters')
+    .regex(/^[a-zA-Z0-9\s-]+$/, 'Name can only contain letters, numbers, spaces, and hyphens'),
+  semester: z.number().int().min(1).max(8).default(1),
+  branch: z.string().trim().min(2).max(32).default('Computer Science'),
+  skills: z.array(z.string().trim().max(20)).max(6).default([]),
+});
+
+// 2. Collab Post DTO (Public view shows NO handle, NO user_id, NO author_id)
+export interface CollabPostDto {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  semester: number;
+  branch: string;
+  meetingMode: string;
+  tags: string[];
+  spotsTotal: number;
+  spotsTaken: number;
+  spotsLeft: number;
+  status: 'open' | 'full' | 'closed' | 'expired' | 'completed';
+  deadline: string;
+  postedByLabel: string; // E.g., "Posted by a Sem 5 · CSE student"
+  isCreator: boolean;
+  hasRequested?: boolean;
+  isMember?: boolean;
+  threadRoomSlug?: string;
+  createdAt: string;
+}
+
 export const createCollabPostSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(3, 'Title must be at least 3 characters')
-    .max(140, 'Title must be 140 characters or fewer'),
-  description: z
-    .string()
-    .trim()
-    .min(10, 'Description must be at least 10 characters')
-    .max(3000, 'Description must be 3000 characters or fewer'),
-  tags: z
-    .array(
-      z
-        .string()
-        .trim()
-        .regex(/^[a-zA-Z0-9_.-]+$/, 'Tags can only contain letters, numbers, dots, and dashes')
-        .max(24, 'Tag length max 24 chars'),
-    )
-    .max(5, 'Maximum 5 tags allowed')
-    .default([]),
-  spotsTotal: z
-    .number()
-    .int('Spots must be an integer')
-    .min(1, 'Spots must be at least 1')
-    .max(10, 'Spots cannot exceed 10')
-    .default(4),
+  title: z.string().trim().min(5, 'Title must be at least 5 characters').max(80, 'Title cannot exceed 80 characters'),
+  description: z.string().trim().min(10, 'Description must be at least 10 characters').max(1000, 'Description cannot exceed 1000 characters'),
+  category: z.enum(COLLAB_CATEGORIES).default('Side project'),
+  semester: z.number().int().min(1).max(8).default(1),
+  branch: z.string().trim().min(2).max(32).default('Computer Science'),
+  meetingMode: z.enum(COLLAB_MEETING_MODES).default('Online'),
+  tags: z.array(z.string().trim().max(20)).max(5).default([]),
+  spotsTotal: z.number().int().min(1).max(10).default(3),
+  deadlineDays: z.number().int().min(7).max(90).default(30),
 });
-export type CreateCollabPostInput = z.infer<typeof createCollabPostSchema>;
 
-export const collabMemberDtoSchema = z.object({
-  userId: z.string().uuid().optional(), // omitted in public views if needed, or included for client checks
-  handle: z.string(),
-  avatarSeed: z.number(),
-  joinedAt: z.string(),
-});
-export type CollabMemberDto = z.infer<typeof collabMemberDtoSchema>;
+// 3. Collab Request DTO
+export interface CollabRequestDto {
+  id: string;
+  collabId: string;
+  requesterProfile: {
+    id: string;
+    displayName: string;
+    semester: number;
+    branch: string;
+    skills: string[];
+    avatarSeed: number;
+  };
+  note?: string | undefined;
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  createdAt: string;
+}
 
-export const collabPostDtoSchema = z.object({
-  id: z.string().uuid(),
-  title: z.string(),
-  description: z.string(),
-  tags: z.array(z.string()),
-  spotsTotal: z.number(),
-  spotsTaken: z.number(),
-  status: z.enum(['open', 'full', 'closed']),
-  threadRoomId: z.string().uuid().nullable(),
-  threadRoomSlug: z.string().nullable(),
-  isOwner: z.boolean(),
-  isMember: z.boolean(),
-  ownerHandle: z.string(),
-  ownerAvatarSeed: z.number(),
-  members: z.array(collabMemberDtoSchema).optional(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+export const createCollabRequestSchema = z.object({
+  note: z.string().trim().max(200).optional(),
 });
-export type CollabPostDto = z.infer<typeof collabPostDtoSchema>;
-
-export const collabListResponseSchema = z.object({
-  ok: z.boolean(),
-  posts: z.array(collabPostDtoSchema),
-  nextCursor: z.string().nullable().optional(),
-  hasMore: z.boolean(),
-});
-export type CollabListResponse = z.infer<typeof collabListResponseSchema>;

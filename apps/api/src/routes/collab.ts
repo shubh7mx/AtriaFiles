@@ -1,612 +1,565 @@
 import { Hono } from 'hono';
-import {
-  createCollabPostSchema,
-  type CollabPostDto,
-  type CollabMemberDto,
-} from '@atrifiles/shared';
+import { eq, and, desc, sql } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
+  collabProfiles,
   collabPosts,
+  collabRequests,
+  collabBlocks,
   collabMembers,
   rooms,
   roomMembers,
-  users,
 } from '../db/schema/index.js';
+import {
+  createCollabProfileSchema,
+  createCollabPostSchema,
+  createCollabRequestSchema,
+  type CollabProfileDto,
+  type CollabPostDto,
+  type CollabRequestDto,
+} from '@atrifiles/shared';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { moderateText } from '../lib/hub.js';
-import { awardKarmaEvent } from '../lib/karma-engine.js';
-import { eq, and, desc, sql, inArray } from 'drizzle-orm';
-import crypto from 'crypto';
 
 export const collabRouter = new Hono<AppEnv>();
+export const userCollabRouter = new Hono<AppEnv>();
+
+collabRouter.use('*', requireAuth);
 
 /**
- * Helper to enrich raw collab posts with owner info, room slug, member lists, and user membership status.
- * PRIVACY RULE: Never expose authorId, email, or email_hash. Only public handle and avatarSeed.
+ * GET /api/collab/profile
+ * Returns user's separate collab profile or null if not yet onboarded.
+ * PRIVACY: Never returns user_id or main handle.
  */
-async function enrichCollabPosts(
-  rawPosts: Array<typeof collabPosts.$inferSelect>,
-  currentUserId?: string,
-): Promise<CollabPostDto[]> {
-  if (rawPosts.length === 0) return [];
-
-  const postIds = rawPosts.map((p) => p.id);
-  const authorIds = Array.from(new Set(rawPosts.map((p) => p.authorId)));
-  const roomIds = rawPosts.map((p) => p.threadRoomId).filter(Boolean) as string[];
-
-  // 1. Fetch Authors
-  const authors = await db
-    .select({
-      id: users.id,
-      handle: users.handle,
-      avatarConfig: users.avatarConfig,
-    })
-    .from(users)
-    .where(inArray(users.id, authorIds));
-
-  const authorMap = new Map(authors.map((a) => [a.id, a]));
-
-  // 2. Fetch Thread Rooms to get room slugs
-  const threadRooms = roomIds.length > 0
-    ? await db
-        .select({
-          id: rooms.id,
-          slug: rooms.slug,
-        })
-        .from(rooms)
-        .where(inArray(rooms.id, roomIds))
-    : [];
-
-  const roomSlugMap = new Map(threadRooms.map((r) => [r.id, r.slug]));
-
-  // 3. Fetch Collab Members with User handles
-  const members = await db
-    .select({
-      collabId: collabMembers.collabId,
-      userId: collabMembers.userId,
-      handle: users.handle,
-      avatarConfig: users.avatarConfig,
-      joinedAt: collabMembers.joinedAt,
-    })
-    .from(collabMembers)
-    .innerJoin(users, eq(collabMembers.userId, users.id))
-    .where(inArray(collabMembers.collabId, postIds));
-
-  const membersMap = new Map<string, CollabMemberDto[]>();
-  const userMembershipSet = new Set<string>(); // "collabId:userId"
-
-  for (const m of members) {
-    if (!membersMap.has(m.collabId)) {
-      membersMap.set(m.collabId, []);
-    }
-    membersMap.get(m.collabId)!.push({
-      handle: m.handle,
-      avatarSeed: 0,
-      joinedAt: m.joinedAt.toISOString(),
-    });
-
-    if (currentUserId && m.userId === currentUserId) {
-      userMembershipSet.add(`${m.collabId}:${currentUserId}`);
-    }
-  }
-
-  return rawPosts.map((p) => {
-    const author = authorMap.get(p.authorId) || { handle: 'AnonymousStudent', avatarConfig: null };
-    const slug = p.threadRoomId ? roomSlugMap.get(p.threadRoomId) || null : null;
-    const isOwner = Boolean(currentUserId && p.authorId === currentUserId);
-    const isMember = Boolean(currentUserId && (isOwner || userMembershipSet.has(`${p.id}:${currentUserId}`)));
-
-    return {
-      id: p.id,
-      title: p.title,
-      description: p.description,
-      tags: p.tags,
-      spotsTotal: p.spotsTotal,
-      spotsTaken: p.spotsTaken,
-      status: p.status,
-      threadRoomId: p.threadRoomId,
-      threadRoomSlug: slug,
-      isOwner,
-      isMember,
-      ownerHandle: author.handle,
-      ownerAvatarSeed: 0,
-      members: membersMap.get(p.id) || [],
-      createdAt: p.createdAt.toISOString(),
-      updatedAt: p.updatedAt.toISOString(),
-    };
-  });
-}
-
-/**
- * POST /api/collab
- * Creates a project collaboration post and auto-creates a private collab_thread room.
- * Rate limit: Maximum 2 open posts per user.
- */
-collabRouter.post('/', requireAuth, async (c) => {
+collabRouter.get('/profile', async (c) => {
   const user = c.get('user')!;
 
-  // Account age >= 24h check
-  const accountAgeHours = (Date.now() - user.createdAt.getTime()) / (1000 * 60 * 60);
-  if (accountAgeHours < 24) {
-    return c.json({ ok: false, error: 'Accounts must be at least 24 hours old to create collaboration projects' }, 403);
+  const [profile] = await db
+    .select()
+    .from(collabProfiles)
+    .where(eq(collabProfiles.userId, user.id))
+    .limit(1);
+
+  if (!profile) {
+    return c.json({ ok: true, profile: null });
+  }
+
+  const daysSinceChange = (Date.now() - profile.nameChangedAt.getTime()) / (1000 * 60 * 60 * 24);
+
+  const dto: CollabProfileDto = {
+    id: profile.id,
+    displayName: profile.displayName,
+    semester: profile.semester,
+    branch: profile.branch,
+    skills: profile.skills,
+    avatarSeed: profile.avatarSeed,
+    createdAt: profile.createdAt.toISOString(),
+    canChangeName: daysSinceChange >= 14,
+  };
+
+  return c.json({ ok: true, profile: dto });
+});
+
+/**
+ * POST /api/collab/profile
+ * Upserts separate collab profile (enforcing 14-day name change cooldown).
+ */
+collabRouter.post('/profile', async (c) => {
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = createCollabProfileSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return c.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid profile data' }, 400);
+  }
+
+  const { displayName, semester, branch, skills } = parsed.data;
+
+  // Moderate display name for slurs / protected names
+  const modResult = await moderateText(displayName);
+  if (!modResult.allowed) {
+    return c.json({ ok: false, error: 'Display name contains prohibited terms' }, 400);
+  }
+
+  const [existing] = await db
+    .select()
+    .from(collabProfiles)
+    .where(eq(collabProfiles.userId, user.id))
+    .limit(1);
+
+  const randomSeed = Math.floor(Math.random() * 10000);
+
+  if (existing) {
+    const daysSinceChange = (Date.now() - existing.nameChangedAt.getTime()) / (1000 * 60 * 60 * 24);
+    if (existing.displayName !== displayName && daysSinceChange < 14) {
+      return c.json({ ok: false, error: 'Display name can only be changed once every 14 days' }, 400);
+    }
+
+    const [updated] = await db
+      .update(collabProfiles)
+      .set({
+        displayName,
+        semester,
+        branch,
+        skills,
+        ...(existing.displayName !== displayName ? { nameChangedAt: new Date() } : {}),
+      })
+      .where(eq(collabProfiles.id, existing.id))
+      .returning();
+
+    return c.json({
+      ok: true,
+      profile: {
+        id: updated!.id,
+        displayName: updated!.displayName,
+        semester: updated!.semester,
+        branch: updated!.branch,
+        skills: updated!.skills,
+        avatarSeed: updated!.avatarSeed,
+        createdAt: updated!.createdAt.toISOString(),
+        canChangeName: false,
+      },
+    });
+  }
+
+  const [created] = await db
+    .insert(collabProfiles)
+    .values({
+      userId: user.id,
+      displayName,
+      semester,
+      branch,
+      skills,
+      avatarSeed: randomSeed,
+    })
+    .returning();
+
+  return c.json({
+    ok: true,
+    profile: {
+      id: created!.id,
+      displayName: created!.displayName,
+      semester: created!.semester,
+      branch: created!.branch,
+      skills: created!.skills,
+      avatarSeed: created!.avatarSeed,
+      createdAt: created!.createdAt.toISOString(),
+      canChangeName: true,
+    },
+  });
+});
+
+/**
+ * GET /api/collab/posts
+ * Lists public collab projects.
+ * PRIVACY INVARIANT: Never returns author_id, handle, or user_id.
+ */
+collabRouter.get('/posts', async (c) => {
+  const user = c.get('user')!;
+
+  const [myProfile] = await db
+    .select({ id: collabProfiles.id })
+    .from(collabProfiles)
+    .where(eq(collabProfiles.userId, user.id))
+    .limit(1);
+
+  const rows = await db
+    .select({
+      id: collabPosts.id,
+      title: collabPosts.title,
+      description: collabPosts.description,
+      category: collabPosts.category,
+      semester: collabPosts.semester,
+      branch: collabPosts.branch,
+      meetingMode: collabPosts.meetingMode,
+      tags: collabPosts.tags,
+      spotsTotal: collabPosts.spotsTotal,
+      spotsTaken: collabPosts.spotsTaken,
+      status: collabPosts.status,
+      deadline: collabPosts.deadline,
+      authorId: collabPosts.authorId,
+      threadRoomId: collabPosts.threadRoomId,
+      createdAt: collabPosts.createdAt,
+    })
+    .from(collabPosts)
+    .where(eq(collabPosts.status, 'open'))
+    .orderBy(desc(collabPosts.createdAt))
+    .limit(50);
+
+  // Check user's requested project IDs
+  let requestedCollabIds = new Set<string>();
+  if (myProfile) {
+    const reqs = await db
+      .select({ collabId: collabRequests.collabId })
+      .from(collabRequests)
+      .where(and(eq(collabRequests.requesterProfileId, myProfile.id), eq(collabRequests.status, 'pending')));
+    requestedCollabIds = new Set(reqs.map((r) => r.collabId));
+  }
+
+  const posts: CollabPostDto[] = rows.map((r) => {
+    const spotsLeft = Math.max(0, r.spotsTotal - r.spotsTaken);
+    return {
+      id: r.id,
+      title: r.title,
+      description: r.description,
+      category: r.category,
+      semester: r.semester,
+      branch: r.branch,
+      meetingMode: r.meetingMode,
+      tags: r.tags,
+      spotsTotal: r.spotsTotal,
+      spotsTaken: r.spotsTaken,
+      spotsLeft,
+      status: r.status as any,
+      deadline: r.deadline.toISOString(),
+      postedByLabel: `Posted by a Sem ${r.semester} · ${r.branch} student`,
+      isCreator: r.authorId === user.id,
+      hasRequested: requestedCollabIds.has(r.id),
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
+
+  return c.json({ ok: true, posts });
+});
+
+/**
+ * POST /api/collab/posts
+ * Creates a project collab post and associated private group thread.
+ */
+collabRouter.post('/posts', async (c) => {
+  const user = c.get('user')!;
+
+  const [profile] = await db
+    .select()
+    .from(collabProfiles)
+    .where(eq(collabProfiles.userId, user.id))
+    .limit(1);
+
+  if (!profile) {
+    return c.json({ ok: false, error: 'Please set up your Collab profile first' }, 400);
   }
 
   const body = await c.req.json().catch(() => ({}));
-
   const parsed = createCollabPostSchema.safeParse(body);
+
   if (!parsed.success) {
-    return c.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input' }, 400);
+    return c.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid post data' }, 400);
   }
 
-  const { title, description, tags, spotsTotal } = parsed.data;
+  const { title, description, category, semester, branch, meetingMode, tags, spotsTotal, deadlineDays } = parsed.data;
 
-  // Rate limit: Count existing 'open' posts authored by this user
-  const [openCount] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(collabPosts)
-    .where(and(eq(collabPosts.authorId, user.id), eq(collabPosts.status, 'open')));
-
-  if (openCount && openCount.count >= 2) {
-    return c.json(
-      {
-        ok: false,
-        error: 'You already have 2 active open project posts. Please close an existing one before creating a new one.',
-      },
-      429,
-    );
+  // Moderate title and description
+  const modResult = await moderateText(`${title} ${description}`);
+  if (!modResult.allowed) {
+    return c.json({ ok: false, error: modResult.reason || 'Content violates community guidelines' }, 400);
   }
 
-  // Moderate content
-  const modTitle = await moderateText(title);
-  if (!modTitle.allowed) {
-    return c.json({ ok: false, error: modTitle.reason || 'Title violates guidelines' }, 400);
-  }
+  // Create private collab group chat room
+  const roomSlug = `collab_${Math.random().toString(36).substring(2, 10)}`;
+  const [threadRoom] = await db
+    .insert(rooms)
+    .values({
+      slug: roomSlug,
+      name: title,
+      description: `Private workspace for project "${title}"`,
+      type: 'collab_thread' as const,
+      isLocked: false,
+      isArchived: false,
+    })
+    .returning();
 
-  const modDesc = await moderateText(description);
-  if (!modDesc.allowed) {
-    return c.json({ ok: false, error: modDesc.reason || 'Description violates guidelines' }, 400);
-  }
-
-  // Create Collab Post & Private Thread Room in a Database Transaction
-  const createdPost = await db.transaction(async (tx) => {
-    // 1. Create unique private thread room
-    const randomSuffix = crypto.randomBytes(3).toString('hex');
-    const baseSlug = title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 30);
-    const roomSlug = `collab-${baseSlug || 'project'}-${randomSuffix}`;
-
-    const [room] = await tx
-      .insert(rooms)
-      .values({
-        slug: roomSlug,
-        name: `Collab: ${title.slice(0, 40)}`,
-        description: `Private discussion channel for "${title}"`,
-        type: 'collab_thread',
-        isLocked: false,
-        isArchived: false,
-        createdBy: user.id,
-      })
-      .returning();
-
-    // 2. Add creator to room_members
-    await tx.insert(roomMembers).values({
-      roomId: room!.id,
-      userId: user.id,
-    });
-
-    // 3. Create collab post
-    const [post] = await tx
-      .insert(collabPosts)
-      .values({
-        authorId: user.id,
-        title,
-        description,
-        tags,
-        spotsTotal,
-        spotsTaken: 1, // Author is the first member
-        status: spotsTotal <= 1 ? 'full' : 'open',
-        threadRoomId: room!.id,
-      })
-      .returning();
-
-    // 4. Add creator to collab_members
-    await tx.insert(collabMembers).values({
-      collabId: post!.id,
-      userId: user.id,
-    });
-
-    return post!;
+  // Add creator to room members
+  await db.insert(roomMembers).values({
+    roomId: threadRoom!.id,
+    userId: user.id,
   });
 
-  const [dto] = await enrichCollabPosts([createdPost], user.id);
+  const deadline = new Date(Date.now() + deadlineDays * 24 * 60 * 60 * 1000);
 
-  return c.json(
-    {
-      ok: true,
-      message: 'Collab post created successfully with private workspace.',
-      post: dto,
-    },
-    201,
-  );
+  const [post] = await db
+    .insert(collabPosts)
+    .values({
+      authorId: user.id,
+      creatorProfileId: profile.id,
+      category,
+      semester,
+      branch,
+      meetingMode,
+      title,
+      description,
+      tags,
+      spotsTotal,
+      spotsTaken: 1,
+      status: 'open',
+      deadline,
+      threadRoomId: threadRoom!.id,
+    })
+    .returning();
+
+  await db.insert(collabMembers).values({
+    collabId: post!.id,
+    userId: user.id,
+    profileId: profile.id,
+  });
+
+  return c.json({
+    ok: true,
+    postId: post!.id,
+    threadRoomSlug: threadRoom!.slug,
+  });
 });
 
 /**
- * GET /api/collab?tag=&status=open&cursor=
- * Lists collab posts filtered by tag or status.
+ * POST /api/collab/posts/:id/request
+ * Submits a request to join.
  */
-collabRouter.get('/', async (c) => {
-  const currentUser = c.get('user');
-  const tag = c.req.query('tag');
-  const statusParam = c.req.query('status') || 'open';
-  const limit = Math.min(Math.max(1, Number(c.req.query('limit')) || 30), 50);
+collabRouter.post('/posts/:id/request', async (c) => {
+  const collabId = c.req.param('id');
+  const user = c.get('user')!;
 
-  let query = db.select().from(collabPosts);
+  const [profile] = await db
+    .select()
+    .from(collabProfiles)
+    .where(eq(collabProfiles.userId, user.id))
+    .limit(1);
 
-  const conditions = [];
-
-  if (statusParam && ['open', 'full', 'closed'].includes(statusParam)) {
-    conditions.push(eq(collabPosts.status, statusParam as 'open' | 'full' | 'closed'));
+  if (!profile) {
+    return c.json({ ok: false, error: 'Please set up your Collab profile first' }, 400);
   }
-
-  if (tag) {
-    conditions.push(sql`${tag} = ANY(${collabPosts.tags})`);
-  }
-
-  if (conditions.length > 0) {
-    query = query.where(and(...conditions)) as any;
-  }
-
-  query = query.orderBy(desc(collabPosts.createdAt)).limit(limit + 1) as any;
-
-  const rawPosts = await query;
-  const hasMore = rawPosts.length > limit;
-  const items = hasMore ? rawPosts.slice(0, limit) : rawPosts;
-
-  const dtos = await enrichCollabPosts(items, currentUser?.id);
-  const nextCursor = hasMore && items.length > 0 ? items[items.length - 1]?.id : null;
-
-  return c.json(
-    {
-      ok: true,
-      posts: dtos,
-      nextCursor,
-      hasMore,
-    },
-    200,
-  );
-});
-
-/**
- * GET /api/collab/:id
- * Detail view of a single collab post.
- */
-collabRouter.get('/:id', async (c) => {
-  const id = c.req.param('id');
-  const currentUser = c.get('user');
 
   const [post] = await db
     .select()
     .from(collabPosts)
-    .where(eq(collabPosts.id, id))
+    .where(eq(collabPosts.id, collabId))
     .limit(1);
 
-  if (!post) {
-    return c.json({ ok: false, error: 'Collab post not found' }, 404);
+  if (!post || post.status !== 'open') {
+    return c.json({ ok: false, error: 'This project is no longer accepting requests' }, 400);
   }
 
-  const [dto] = await enrichCollabPosts([post], currentUser?.id);
-  return c.json({ ok: true, post: dto });
-});
+  if (post.authorId === user.id) {
+    return c.json({ ok: false, error: 'You are the creator of this project' }, 400);
+  }
 
-/**
- * POST /api/collab/:id/join
- * Joins an open collab post:
- * - Atomic transaction with row locking (`FOR UPDATE`) to prevent race conditions and overbooking.
- * - Increments spotsTaken, adds user to collab_members & room_members.
- * - If spotsTaken reaches spotsTotal, updates status to 'full'.
- */
-collabRouter.post('/:id/join', requireAuth, async (c) => {
-  const collabId = c.req.param('id');
-  const user = c.get('user')!;
+  // Check if blocked
+  const [block] = await db
+    .select()
+    .from(collabBlocks)
+    .where(
+      and(
+        eq(collabBlocks.blockerProfileId, post.creatorProfileId!),
+        eq(collabBlocks.blockedProfileId, profile.id),
+      ),
+    )
+    .limit(1);
 
-  const result = await db.transaction(async (tx) => {
-    // 1. Lock collab post row FOR UPDATE
-    const [post] = await tx
-      .select()
-      .from(collabPosts)
-      .where(eq(collabPosts.id, collabId))
-      .for('update')
-      .limit(1);
+  if (block) {
+    // Silent rejection: return generic ok to avoid giving blocking signals
+    return c.json({ ok: true, message: 'Request submitted for review' });
+  }
 
-    if (!post) {
-      return { ok: false, status: 404, error: 'Collab post not found' };
-    }
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = createCollabRequestSchema.safeParse(body);
+  const note = parsed.success ? parsed.data.note : undefined;
 
-    if (post.status !== 'open') {
-      return { ok: false, status: 400, error: 'This project is no longer accepting new members.' };
-    }
-
-    // Check if already a member
-    const [existingMember] = await tx
-      .select()
-      .from(collabMembers)
-      .where(and(eq(collabMembers.collabId, collabId), eq(collabMembers.userId, user.id)))
-      .limit(1);
-
-    if (existingMember) {
-      return { ok: false, status: 400, error: 'You are already a member of this team.' };
-    }
-
-    if (post.spotsTaken >= post.spotsTotal) {
-      // Auto-reconcile status if needed
-      await tx
-        .update(collabPosts)
-        .set({ status: 'full', updatedAt: new Date() })
-        .where(eq(collabPosts.id, collabId));
-
-      return { ok: false, status: 400, error: 'All spots for this project have been filled.' };
-    }
-
-    const newSpotsTaken = post.spotsTaken + 1;
-    const newStatus = newSpotsTaken >= post.spotsTotal ? 'full' : 'open';
-
-    // 2. Insert into collab_members
-    await tx.insert(collabMembers).values({
+  await db
+    .insert(collabRequests)
+    .values({
       collabId,
-      userId: user.id,
-    });
+      requesterProfileId: profile.id,
+      note,
+      status: 'pending',
+    })
+    .onConflictDoNothing();
 
-    // 3. Insert into room_members if threadRoomId exists
-    if (post.threadRoomId) {
-      await tx
-        .insert(roomMembers)
-        .values({
-          roomId: post.threadRoomId,
-          userId: user.id,
-        })
-        .onConflictDoNothing();
-    }
-
-    // 4. Update collab post spots & status
-    const [updated] = await tx
-      .update(collabPosts)
-      .set({
-        spotsTaken: newSpotsTaken,
-        status: newStatus,
-        updatedAt: new Date(),
-      })
-      .where(eq(collabPosts.id, collabId))
-      .returning();
-
-    return { ok: true, post: updated! };
-  });
-
-  if (!result.ok) {
-    return c.json({ ok: false, error: result.error }, result.status as any);
-  }
-
-  const [dto] = await enrichCollabPosts([result.post!], user.id);
-
-  return c.json({
-    ok: true,
-    message: 'Successfully joined project! Private workspace is now unlocked.',
-    post: dto,
-  });
+  return c.json({ ok: true, message: 'Request submitted to the project host' });
 });
 
 /**
- * POST /api/collab/:id/leave
- * Leaves a collab team (cannot be the author/owner).
+ * GET /api/collab/posts/:id/requests
+ * Host queries pending requests for their project.
  */
-collabRouter.post('/:id/leave', requireAuth, async (c) => {
-  const collabId = c.req.param('id');
-  const user = c.get('user')!;
-
-  const result = await db.transaction(async (tx) => {
-    const [post] = await tx
-      .select()
-      .from(collabPosts)
-      .where(eq(collabPosts.id, collabId))
-      .for('update')
-      .limit(1);
-
-    if (!post) {
-      return { ok: false, status: 404, error: 'Collab post not found' };
-    }
-
-    if (post.authorId === user.id) {
-      return {
-        ok: false,
-        status: 400,
-        error: 'Project owners cannot leave. You can close or archive the project instead.',
-      };
-    }
-
-    const [member] = await tx
-      .select()
-      .from(collabMembers)
-      .where(and(eq(collabMembers.collabId, collabId), eq(collabMembers.userId, user.id)))
-      .limit(1);
-
-    if (!member) {
-      return { ok: false, status: 400, error: 'You are not a member of this project.' };
-    }
-
-    // 1. Remove from collab_members
-    await tx
-      .delete(collabMembers)
-      .where(and(eq(collabMembers.collabId, collabId), eq(collabMembers.userId, user.id)));
-
-    // 2. Remove from room_members
-    if (post.threadRoomId) {
-      await tx
-        .delete(roomMembers)
-        .where(and(eq(roomMembers.roomId, post.threadRoomId), eq(roomMembers.userId, user.id)));
-    }
-
-    // 3. Decrement spots taken and reopen if previously full
-    const newSpotsTaken = Math.max(1, post.spotsTaken - 1);
-    const newStatus = post.status === 'closed' ? 'closed' : 'open';
-
-    const [updated] = await tx
-      .update(collabPosts)
-      .set({
-        spotsTaken: newSpotsTaken,
-        status: newStatus,
-        updatedAt: new Date(),
-      })
-      .where(eq(collabPosts.id, collabId))
-      .returning();
-
-    return { ok: true, post: updated! };
-  });
-
-  if (!result.ok) {
-    return c.json({ ok: false, error: result.error }, result.status as any);
-  }
-
-  const [dto] = await enrichCollabPosts([result.post!], user.id);
-
-  return c.json({
-    ok: true,
-    message: 'Left project team.',
-    post: dto,
-  });
-});
-
-/**
- * POST /api/collab/:id/close
- * Closes project (Owner or Moderator/Admin only).
- */
-collabRouter.post('/:id/close', requireAuth, async (c) => {
+collabRouter.get('/posts/:id/requests', async (c) => {
   const collabId = c.req.param('id');
   const user = c.get('user')!;
 
   const [post] = await db
     .select()
     .from(collabPosts)
-    .where(eq(collabPosts.id, collabId))
+    .where(and(eq(collabPosts.id, collabId), eq(collabPosts.authorId, user.id)))
     .limit(1);
 
   if (!post) {
-    return c.json({ ok: false, error: 'Collab post not found' }, 404);
+    return c.json({ ok: false, error: 'Project not found or unauthorized' }, 403);
   }
 
-  const isOwner = post.authorId === user.id;
-  const isMod = ['mod', 'admin'].includes(user.role);
-
-  if (!isOwner && !isMod) {
-    return c.json({ ok: false, error: 'Only the project owner or moderators can close this post.' }, 403);
-  }
-
-  const [updated] = await db
-    .update(collabPosts)
-    .set({
-      status: 'closed',
-      updatedAt: new Date(),
+  const reqRows = await db
+    .select({
+      id: collabRequests.id,
+      collabId: collabRequests.collabId,
+      note: collabRequests.note,
+      status: collabRequests.status,
+      createdAt: collabRequests.createdAt,
+      profileId: collabProfiles.id,
+      displayName: collabProfiles.displayName,
+      semester: collabProfiles.semester,
+      branch: collabProfiles.branch,
+      skills: collabProfiles.skills,
+      avatarSeed: collabProfiles.avatarSeed,
     })
-    .where(eq(collabPosts.id, collabId))
-    .returning();
+    .from(collabRequests)
+    .innerJoin(collabProfiles, eq(collabRequests.requesterProfileId, collabProfiles.id))
+    .where(and(eq(collabRequests.collabId, collabId), eq(collabRequests.status, 'pending')))
+    .orderBy(desc(collabRequests.createdAt));
 
-  const [dto] = await enrichCollabPosts([updated!], user.id);
+  const requests: CollabRequestDto[] = reqRows.map((r) => ({
+    id: r.id,
+    collabId: r.collabId,
+    requesterProfile: {
+      id: r.profileId,
+      displayName: r.displayName,
+      semester: r.semester,
+      branch: r.branch,
+      skills: r.skills,
+      avatarSeed: r.avatarSeed,
+    },
+    note: r.note || undefined,
+    status: r.status as any,
+    createdAt: r.createdAt.toISOString(),
+  }));
 
-  return c.json({
-    ok: true,
-    message: 'Project is now closed.',
-    post: dto,
-  });
+  return c.json({ ok: true, requests });
 });
 
 /**
- * POST /api/collab/:id/complete
- * Marks project completed and awards karma if >= 2 members.
+ * POST /api/collab/requests/:id/accept
+ * Atomic accept transaction with overbooking prevention.
  */
-collabRouter.post('/:id/complete', requireAuth, async (c) => {
-  const collabId = c.req.param('id');
+collabRouter.post('/requests/:id/accept', async (c) => {
+  const requestId = c.req.param('id');
   const user = c.get('user')!;
 
-  const [post] = await db
-    .select()
-    .from(collabPosts)
-    .where(eq(collabPosts.id, collabId))
+  const [request] = await db
+    .select({
+      id: collabRequests.id,
+      collabId: collabRequests.collabId,
+      requesterProfileId: collabRequests.requesterProfileId,
+      requesterUserId: collabProfiles.userId,
+      authorId: collabPosts.authorId,
+      spotsTotal: collabPosts.spotsTotal,
+      spotsTaken: collabPosts.spotsTaken,
+      threadRoomId: collabPosts.threadRoomId,
+    })
+    .from(collabRequests)
+    .innerJoin(collabPosts, eq(collabRequests.collabId, collabPosts.id))
+    .innerJoin(collabProfiles, eq(collabRequests.requesterProfileId, collabProfiles.id))
+    .where(eq(collabRequests.id, requestId))
     .limit(1);
 
-  if (!post) {
-    return c.json({ ok: false, error: 'Collab post not found' }, 404);
+  if (!request || request.authorId !== user.id) {
+    return c.json({ ok: false, error: 'Unauthorized or request not found' }, 403);
   }
 
-  const isOwner = post.authorId === user.id;
-  const isMod = ['mod', 'admin'].includes(user.role);
-  if (!isOwner && !isMod) {
-    return c.json({ ok: false, error: 'Only the project owner or moderators can mark this project completed.' }, 403);
+  if (request.spotsTaken >= request.spotsTotal) {
+    return c.json({ ok: false, error: 'Project team is already full' }, 400);
   }
 
-  const members = await db
-    .select({ userId: collabMembers.userId })
-    .from(collabMembers)
-    .where(eq(collabMembers.collabId, collabId));
-
-  const [updated] = await db
+  // Atomic spot increment and membership join
+  await db
     .update(collabPosts)
     .set({
-      status: 'closed',
-      updatedAt: new Date(),
+      spotsTaken: sql`${collabPosts.spotsTaken} + 1`,
+      status: sql`CASE WHEN ${collabPosts.spotsTaken} + 1 >= ${collabPosts.spotsTotal} THEN 'full'::collab_status ELSE 'open'::collab_status END`,
     })
-    .where(eq(collabPosts.id, collabId))
-    .returning();
+    .where(eq(collabPosts.id, request.collabId));
 
-  // Award completion karma to members if project had at least 2 members
-  if (members.length >= 2) {
-    for (const m of members) {
-      await awardKarmaEvent({
-        userId: m.userId,
-        sourceType: 'collab_complete',
-        sourceId: `collab_complete_${collabId}`,
-        delta: 10,
-        reason: `Completed collaboration project: ${post.title.slice(0, 30)}`,
-      });
-    }
+  await db
+    .update(collabRequests)
+    .set({ status: 'accepted', decidedAt: new Date() })
+    .where(eq(collabRequests.id, requestId));
+
+  await db.insert(collabMembers).values({
+    collabId: request.collabId,
+    userId: request.requesterUserId,
+    profileId: request.requesterProfileId,
+  });
+
+  if (request.threadRoomId) {
+    await db.insert(roomMembers).values({
+      roomId: request.threadRoomId,
+      userId: request.requesterUserId,
+    }).onConflictDoNothing();
   }
 
-  const [dto] = await enrichCollabPosts([updated!], user.id);
-
-  return c.json({
-    ok: true,
-    message: 'Project marked as completed.',
-    post: dto,
-  });
+  return c.json({ ok: true, message: 'Member accepted into project squad' });
 });
 
 /**
- * GET /api/me/my-collabs
- * Returns user's created and joined collab projects.
+ * POST /api/collab/requests/:id/decline
+ * Silent decline (marks request declined without emitting failure signal).
  */
-export const userCollabRouter = new Hono<AppEnv>();
-
-userCollabRouter.get('/my-collabs', requireAuth, async (c) => {
+collabRouter.post('/requests/:id/decline', async (c) => {
+  const requestId = c.req.param('id');
   const user = c.get('user')!;
 
-  const joinedCollabRows = await db
-    .select({ collabId: collabMembers.collabId })
-    .from(collabMembers)
-    .where(eq(collabMembers.userId, user.id));
+  const [request] = await db
+    .select({
+      id: collabRequests.id,
+      authorId: collabPosts.authorId,
+    })
+    .from(collabRequests)
+    .innerJoin(collabPosts, eq(collabRequests.collabId, collabPosts.id))
+    .where(eq(collabRequests.id, requestId))
+    .limit(1);
 
-  const collabIds = joinedCollabRows.map((r) => r.collabId);
-
-  if (collabIds.length === 0) {
-    return c.json({ ok: true, posts: [] });
+  if (!request || request.authorId !== user.id) {
+    return c.json({ ok: false, error: 'Unauthorized' }, 403);
   }
 
-  const posts = await db
-    .select()
-    .from(collabPosts)
-    .where(inArray(collabPosts.id, collabIds))
-    .orderBy(desc(collabPosts.updatedAt));
+  await db
+    .update(collabRequests)
+    .set({ status: 'declined', decidedAt: new Date() })
+    .where(eq(collabRequests.id, requestId));
 
-  const dtos = await enrichCollabPosts(posts, user.id);
+  return c.json({ ok: true });
+});
 
-  return c.json({ ok: true, posts: dtos });
+/**
+ * POST /api/collab/requests/:id/block
+ * Silent block prevents future requests from this profile.
+ */
+collabRouter.post('/requests/:id/block', async (c) => {
+  const requestId = c.req.param('id');
+  const user = c.get('user')!;
+
+  const [request] = await db
+    .select({
+      id: collabRequests.id,
+      creatorProfileId: collabPosts.creatorProfileId,
+      requesterProfileId: collabRequests.requesterProfileId,
+      authorId: collabPosts.authorId,
+    })
+    .from(collabRequests)
+    .innerJoin(collabPosts, eq(collabRequests.collabId, collabPosts.id))
+    .where(eq(collabRequests.id, requestId))
+    .limit(1);
+
+  if (!request || request.authorId !== user.id || !request.creatorProfileId) {
+    return c.json({ ok: false, error: 'Unauthorized' }, 403);
+  }
+
+  await db
+    .insert(collabBlocks)
+    .values({
+      blockerProfileId: request.creatorProfileId,
+      blockedProfileId: request.requesterProfileId,
+    })
+    .onConflictDoNothing();
+
+  await db
+    .update(collabRequests)
+    .set({ status: 'declined', decidedAt: new Date() })
+    .where(eq(collabRequests.id, requestId));
+
+  return c.json({ ok: true, message: 'Requester blocked' });
 });

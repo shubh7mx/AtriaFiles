@@ -126,6 +126,7 @@ export function createApp() {
   app.route('/api/admin', adminRouter);
   app.route('/api/reports', grievanceRouter);
   app.route('/api/feedback', feedbackRouter);
+  app.route('/api/collab', collabRouter);
   app.route('/api/voice', voiceRouter);
   app.route('/api/stages', stagesRouter);
   app.route('/api/pairs', pairsRouter);

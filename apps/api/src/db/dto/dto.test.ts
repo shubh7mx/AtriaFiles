@@ -128,6 +128,12 @@ describe('Privacy DTO Mappers (Non-Negotiable Rule 1)', () => {
     const rawCollab = {
       id: 'collab-uuid-555',
       authorId: 'secret-owner-id',
+      creatorProfileId: 'profile-uuid-111',
+      category: 'Side project',
+      semester: 4,
+      branch: 'CSE',
+      meetingMode: 'Online',
+      deadline: new Date('2026-11-01T14:00:00Z'),
       title: 'Robotics Team',
       description: 'Building an autonomous robot.',
       tags: ['robotics', 'hardware'],
@@ -144,9 +150,10 @@ describe('Privacy DTO Mappers (Non-Negotiable Rule 1)', () => {
     });
 
     expect(dto.id).toBe('collab-uuid-555');
-    expect(dto.authorHandle).toBe('CyberFalcon42');
     expect(dto.title).toBe('Robotics Team');
     expect('authorId' in dto).toBe(false);
+    expect('userId' in dto).toBe(false);
+    expect('handle' in dto).toBe(false);
   });
 
   it('toPublicRoomRequest maps room request schema properly', () => {

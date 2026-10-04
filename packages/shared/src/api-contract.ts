@@ -64,6 +64,15 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   { method: 'POST', path: '/api/confessions/:id/comments', description: 'Post comment with stable alias', authRequired: true },
 
   // Project Collab
+  { method: 'GET', path: '/api/collab/profile', description: 'Get separate collab profile', authRequired: true },
+  { method: 'POST', path: '/api/collab/profile', description: 'Create or update collab profile', authRequired: true },
+  { method: 'GET', path: '/api/collab/posts', description: 'List public collab projects', authRequired: true },
+  { method: 'POST', path: '/api/collab/posts', description: 'Create collab project and thread', authRequired: true },
+  { method: 'POST', path: '/api/collab/posts/:id/request', description: 'Request to join collab project', authRequired: true },
+  { method: 'GET', path: '/api/collab/posts/:id/requests', description: 'Host view pending requests', authRequired: true },
+  { method: 'POST', path: '/api/collab/requests/:id/accept', description: 'Host accept join request', authRequired: true },
+  { method: 'POST', path: '/api/collab/requests/:id/decline', description: 'Host decline join request', authRequired: true },
+  { method: 'POST', path: '/api/collab/requests/:id/block', description: 'Host block join requester', authRequired: true },
   { method: 'GET', path: '/api/collab', description: 'List open collaboration posts', authRequired: true },
   { method: 'POST', path: '/api/collab', description: 'Create new project collab listing', authRequired: true },
   { method: 'POST', path: '/api/collab/:id/join', description: 'Request to join collab team', authRequired: true },
