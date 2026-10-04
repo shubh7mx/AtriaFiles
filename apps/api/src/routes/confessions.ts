@@ -889,3 +889,25 @@ confessionsRouter.delete('/comments/:id', async (c) => {
 
   return c.json({ ok: true, message: 'Comment deleted' });
 });
+
+/**
+ * DELETE /api/confessions/:id
+ * Allows administrators or moderators to delete/hide confessions.
+ */
+confessionsRouter.delete('/:id', async (c) => {
+  const confessionId = c.req.param('id');
+  const user = c.get('user')!;
+
+  const isModOrAdmin = ['admin', 'mod'].includes(user.role);
+  if (!isModOrAdmin) {
+    return c.json({ ok: false, error: 'Unauthorized: Only admins and moderators can delete confessions.' }, 403);
+  }
+
+  const [target] = await db.select().from(confessions).where(eq(confessions.id, confessionId)).limit(1);
+  if (!target) {
+    return c.json({ ok: false, error: 'Confession not found' }, 404);
+  }
+
+  await db.delete(confessions).where(eq(confessions.id, confessionId));
+  return c.json({ ok: true, message: 'Confession deleted successfully.' });
+});

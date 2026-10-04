@@ -1,13 +1,12 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Flame, MessageSquare, ArrowBigUp, ArrowBigDown } from 'lucide-react';
+import { ArrowRight, Flame, MessageSquare } from 'lucide-react';
 import { Badge, Tooltip, Avatar } from '../ui';
 import { type ConfessionDto } from '@atrifiles/shared';
 
 export interface HotConfessionCardProps {
   confession: ConfessionDto | null | undefined;
   isLoading?: boolean;
-  onVote?: (confession: ConfessionDto, direction: 1 | -1) => void;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -29,7 +28,6 @@ function formatRelativeTime(iso: string): string {
 export const HotConfessionCard: React.FC<HotConfessionCardProps> = ({
   confession,
   isLoading = false,
-  onVote,
 }) => {
   const navigate = useNavigate();
 
@@ -86,9 +84,6 @@ export const HotConfessionCard: React.FC<HotConfessionCardProps> = ({
   }
 
   // 3. Active Hot Confession Card matching ConfessionCard design
-  const isRecent = Date.now() - new Date(confession.createdAt).getTime() < 10 * 60 * 1000;
-  const displayScore = isRecent ? '•' : confession.score;
-
   return (
     <div className="hot-card-container w-full">
       {/* Organic Living Fiery Ambient Heat Layers */}
@@ -97,13 +92,13 @@ export const HotConfessionCard: React.FC<HotConfessionCardProps> = ({
 
       <div
         onClick={() => navigate('/confessions')}
-        className="hot-confession-card group block p-5 text-left select-text transition-all cursor-pointer"
+        className="hot-confession-card group block p-6 text-left select-text transition-all cursor-pointer rounded-2xl bg-[#121218]/90 border border-[#FF3B47]/30 shadow-[0_8px_32px_rgba(229,32,47,0.15)] backdrop-blur-2xl"
       >
         {/* Top Header Row */}
-        <div className="flex items-center justify-between gap-3 mb-3 select-none">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-[#FF3B47]/15 border border-[#FF3B47]/30 text-[#FF5A66] shadow-[0_0_12px_rgba(255,59,71,0.25)]">
-              <Flame className="w-3.5 h-3.5 text-[#FF5A66] animate-bounce [animation-duration:2.5s]" />
+        <div className="flex items-center justify-between gap-3 mb-3.5 select-none">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold uppercase tracking-wider bg-[#FF3B47]/20 border border-[#FF3B47]/40 text-[#FF5A66] shadow-[0_0_16px_rgba(255,59,71,0.35)]">
+              <Flame className="w-4 h-4 text-[#FF5A66] animate-bounce [animation-duration:2s]" />
               <span>HOT RIGHT NOW</span>
             </span>
 
@@ -145,64 +140,27 @@ export const HotConfessionCard: React.FC<HotConfessionCardProps> = ({
           </div>
         </div>
 
-        {/* Main Confession Body (clamped to 4 lines, sans font) */}
-        <p className="text-sm sm:text-base text-[#ECECF1] leading-relaxed font-sans line-clamp-4 mb-4 select-text">
-          "{confession.body}"
+        {/* Main Confession Body */}
+        <p className="text-base sm:text-lg text-white font-sans leading-relaxed mb-4 select-text">
+          &ldquo;{confession.body}&rdquo;
         </p>
 
         {/* Footer Actions Row */}
-        <div className="flex items-center justify-between pt-3 border-t border-white/5 select-none">
+        <div className="flex items-center justify-between pt-3.5 border-t border-white/10 select-none">
           <div className="flex items-center gap-3">
-            {/* Vote Controls */}
-            <div
-              className="flex items-center gap-1 bg-white/[0.04] p-1 rounded-xl border border-white/10"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                aria-label="Upvote confession"
-                aria-pressed={confession.userVote === 1}
-                onClick={() => onVote?.(confession, 1)}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  confession.userVote === 1
-                    ? 'bg-[#FF3B47]/20 text-[#FF5A66]'
-                    : 'text-[#8E8E9A] hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <ArrowBigUp className="w-4 h-4" />
-              </button>
-
-              <span className="text-xs font-mono font-bold px-1 min-w-[20px] text-center text-white">
-                {displayScore}
-              </span>
-
-              <button
-                type="button"
-                aria-label="Downvote confession"
-                aria-pressed={confession.userVote === -1}
-                onClick={() => onVote?.(confession, -1)}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  confession.userVote === -1
-                    ? 'bg-[#FF3B47]/20 text-[#FF5A66]'
-                    : 'text-[#8E8E9A] hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <ArrowBigDown className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Comment Count */}
-            <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-sans text-white/90">
-              <MessageSquare className="w-3.5 h-3.5 text-[#8E8E9A]" />
-              <span>
+            {/* Comment Count / Join Conversation button */}
+            <span className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/15 text-xs font-sans text-white transition-colors">
+              <MessageSquare className="w-4 h-4 text-[#FF5A66]" />
+              <span className="font-semibold">
                 {confession.commentCount} {confession.commentCount === 1 ? 'comment' : 'comments'}
               </span>
+              <span className="text-[#8E8E9A] font-mono ml-1">· Join Discussion →</span>
             </span>
           </div>
 
-          <div className="flex sm:hidden items-center gap-1 text-xs font-semibold text-[#FF5A66]">
-            <span>See all</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FF5A66] group-hover:text-white transition-colors">
+            <span>Read full confession</span>
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </div>
         </div>
       </div>

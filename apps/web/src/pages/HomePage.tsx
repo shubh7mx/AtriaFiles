@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   MessageSquare,
@@ -13,7 +13,6 @@ import {
   Page,
   Section,
   Stack,
-  useToast,
 } from '../components/ui';
 import { HotConfessionCard } from '../components/home/HotConfessionCard';
 import { useAuth } from '../lib/auth';
@@ -40,8 +39,6 @@ function formatTimeAgo(iso: string): string {
 }
 
 export function HomePage() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
   const { user } = useAuth();
   const { openConfess } = useActionModals();
   const displayHandle = user?.handle ? `${user.handle}` : 'Operative';
@@ -105,69 +102,6 @@ export function HomePage() {
     },
     staleTime: 60_000,
   });
-
-  // Confession Vote Handler with snapshot rollback
-  const handleVote = async (confession: ConfessionDto, desiredDirection: 1 | -1) => {
-    const currentVote = confession.userVote;
-    const currentScore = confession.score;
-    const newVote = currentVote === desiredDirection ? 0 : desiredDirection;
-    const delta = newVote - currentVote;
-
-    queryClient.setQueryData(['home', 'hot'], (old: any) => {
-      if (!old?.confession) return old;
-      return {
-        ...old,
-        confession: {
-          ...old.confession,
-          userVote: newVote,
-          score: old.confession.score + delta,
-          upvotes: old.confession.upvotes + (newVote === 1 ? 1 : currentVote === 1 ? -1 : 0),
-          downvotes: old.confession.downvotes + (newVote === -1 ? 1 : currentVote === -1 ? -1 : 0),
-        },
-      };
-    });
-
-    try {
-      const res = await fetch(`/api/confessions/${confession.id}/vote`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ vote: newVote }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Vote failed');
-
-      if (data.ok) {
-        queryClient.setQueryData(['home', 'hot'], (old: any) => {
-          if (!old?.confession) return old;
-          return {
-            ...old,
-            confession: {
-              ...old.confession,
-              score: data.score,
-              upvotes: data.upvotes,
-              downvotes: data.downvotes,
-              userVote: data.userVote,
-            },
-          };
-        });
-        queryClient.invalidateQueries({ queryKey: ['confessions'] });
-      }
-    } catch (err: any) {
-      queryClient.setQueryData(['home', 'hot'], (old: any) => {
-        if (!old?.confession) return old;
-        return {
-          ...old,
-          confession: {
-            ...old.confession,
-            userVote: currentVote,
-            score: currentScore,
-          },
-        };
-      });
-      toast.show({ title: 'Vote not recorded', description: err.message, type: 'danger' });
-    }
-  };
 
   // 5. Fetch Live Room Metadata
   const { data: roomsData } = useQuery<GroupedRoomsResponse>({
@@ -244,7 +178,6 @@ export function HomePage() {
             <HotConfessionCard
               confession={hotData?.confession}
               isLoading={isLoadingHot}
-              onVote={handleVote}
             />
           </Section>
 

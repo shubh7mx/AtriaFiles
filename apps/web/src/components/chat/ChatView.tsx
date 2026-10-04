@@ -30,7 +30,7 @@ import {
 } from '../ui';
 import { ReportSheet } from '../ui/ReportSheet';
 import { GifPicker } from './GifPicker';
-import { MobileDrawer } from '../layout/MobileDrawer';
+import { NavigationContent } from '../../navigation/NavigationContent';
 import {
   ChatMessageItem,
   EMOJI_MAP,
@@ -530,8 +530,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       </footer>
 
-      {/* Mobile Slide-in Drawer */}
-      <MobileDrawer isOpen={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
+      {/* Mobile Slide-in Drawer with full Navigation Content */}
+      {isDrawerOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex select-none font-sans animate-in fade-in duration-200">
+          <div
+            className="fixed inset-0 bg-black/80 backdrop-blur-md"
+            onClick={() => setIsDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative w-4/5 max-w-xs h-full bg-[#0D0D14] border-r border-white/10 shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-250">
+            <NavigationContent
+              variant="drawer"
+              onCloseDrawer={() => setIsDrawerOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Mobile / Context Actions Modal */}
       <SheetModal

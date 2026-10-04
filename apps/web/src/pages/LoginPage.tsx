@@ -319,6 +319,10 @@ export function LoginPage() {
                 <p className="type-caption text-[#8E8E9A]">
                   Sent to <strong className="text-white font-medium">{email}</strong>
                 </p>
+                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5 text-[11px] text-[#FFD60A] font-sans flex items-center gap-2">
+                  <span>💡</span>
+                  <span>Didn&apos;t receive it? Please <strong>check your Spam / Junk folder</strong>.</span>
+                </div>
               </div>
 
               <div className="flex flex-col items-center gap-4 py-2">
@@ -506,7 +510,7 @@ export function LoginPage() {
                 type="text"
                 value={fyAdmissionNo}
                 onChange={(e) => setFyAdmissionNo(e.target.value)}
-                placeholder="e.g. 2026-ADM-9841"
+                placeholder="e.g. 22cdk022"
                 required
                 className="font-mono text-sm"
               />

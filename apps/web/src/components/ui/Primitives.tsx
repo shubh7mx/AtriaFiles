@@ -39,19 +39,19 @@ export const Card: React.FC<CardProps> = ({
 
 export const Page: React.FC<{ children: React.ReactNode; maxWidth?: 'full' | '960' | '720' | '440' | 'md'; className?: string }> = ({
   children,
-  maxWidth = '960',
+  maxWidth = 'full',
   className = '',
 }) => {
   const widthClasses = {
-    full: 'max-w-full',
-    '960': 'max-w-5xl',
+    full: 'w-full',
+    '960': 'w-full',
     '720': 'max-w-3xl',
     '440': 'max-w-md',
     md: 'max-w-3xl',
   };
 
   return (
-    <div className={`w-full mx-auto px-4 md:px-6 py-6 ${widthClasses[maxWidth]} ${className}`}>
+    <div className={`w-full mx-auto ${widthClasses[maxWidth]} ${className}`}>
       {children}
     </div>
   );

@@ -36,6 +36,7 @@ import {
 import { ShareSheet } from '../components/ui/ShareSheet';
 import { ReportSheet } from '../components/ui/ReportSheet';
 import { useActionModals } from '../components/modals/ActionModalProvider';
+import { useAuth } from '../lib/auth';
 import { COPY } from '../content/copy';
 import { type ConfessionDto, type CommentDto } from '@atrifiles/shared';
 
@@ -361,6 +362,28 @@ export function ConfessionsPage() {
     },
   });
 
+  const { user } = useAuth();
+  const isModOrAdmin = user?.role === 'admin' || user?.role === 'mod';
+
+  const deleteConfessionMutation = useMutation({
+    mutationFn: async (confessionId: string) => {
+      const res = await fetch(`/api/confessions/${confessionId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete confession');
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['confessions'] });
+      toast.show({ title: 'Confession deleted', type: 'success' });
+    },
+    onError: (err: any) => {
+      toast.show({ title: 'Could not delete confession', description: err.message, type: 'danger' });
+    },
+  });
+
   const confessionsList = confessionsData?.confessions || [];
 
   return (
@@ -379,11 +402,11 @@ export function ConfessionsPage() {
             <Button
               variant="primary"
               size="md"
+              leftIcon={<Plus className="w-4 h-4" />}
               onClick={openConfess}
-              className="gap-2 shrink-0 self-start sm:self-auto cursor-pointer"
+              className="shrink-0 self-start sm:self-auto cursor-pointer shadow-[0_0_16px_rgba(229,32,47,0.35)]"
             >
-              <Plus className="w-4 h-4" />
-              <span>Post a Confession</span>
+              Post a Confession
             </Button>
           </div>
 
@@ -547,6 +570,23 @@ export function ConfessionsPage() {
                           >
                             <Share2 className="w-4 h-4" />
                           </button>
+
+                          {/* Admin / Mod Direct Delete */}
+                          {isModOrAdmin && (
+                            <button
+                              type="button"
+                              aria-label="Delete confession"
+                              title="Delete Confession (Admin/Mod)"
+                              onClick={() => {
+                                if (window.confirm(`Delete confession #${c.sequentialId}?`)) {
+                                  deleteConfessionMutation.mutate(c.id);
+                                }
+                              }}
+                              className="p-2 rounded-xl text-[#8E8E9A] hover:text-[#FF5A66] hover:bg-[#FF3B47]/10 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>

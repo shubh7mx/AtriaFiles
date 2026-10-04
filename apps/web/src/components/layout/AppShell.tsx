@@ -149,8 +149,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               {children}
             </div>
           ) : (
-            <div className="w-full h-full flex-1 overflow-y-auto px-4 md:px-6 lg:px-8 py-6 select-text custom-thin-scrollbar">
-              <div className="w-full max-w-[1100px] mx-auto min-h-0 pb-20">
+            <div className="w-full h-full flex-1 overflow-y-auto px-4 md:px-8 lg:px-12 py-6 select-text custom-thin-scrollbar">
+              <div className="w-full max-w-[1280px] mx-auto min-h-0 pb-20">
                 {children}
               </div>
             </div>

@@ -1,5 +1,5 @@
 import { db, pool } from './connection.js';
-import { rooms, voiceChannels, settings } from './schema/index.js';
+import { rooms, voiceChannels, settings, protectedTerms } from './schema/index.js';
 import { DEFAULT_ROOM_CONFIGS } from '@atrifiles/shared';
 import { eq } from 'drizzle-orm';
 
@@ -164,6 +164,36 @@ export async function seedDatabase(options: SeedOptions = { closePool: true, for
         .onConflictDoUpdate({ target: settings.key, set: { value: s.value } });
     }
     console.log('[db:seed] Synced global settings.');
+
+    // -----------------------------------------------------------------------
+    // 4. Default Guardrails & Adult Content Blocklist
+    // -----------------------------------------------------------------------
+    const defaultAdultTerms = [
+      'pornhub', 'xvideos', 'xnxx', 'xhamster', 'redtube',
+      'youporn', 'stripchat', 'chaturbate', 'onlyfans', 'brazzers',
+      'eporner', 'hqporner', 'beeg', 'daftsex', 'spankbang',
+      'tube8', 'javhd', 'cam4', 'livejasmin', 'bongacams',
+      'desipapa', 'desikahani', 'savita bhabhi', 'antrashna',
+      'indianporn', 'desiporn', 'kamababa', 'sexbaba',
+      'fsiblog', 'masaladesi', 'chutlund', 'desisex',
+    ];
+
+    for (const term of defaultAdultTerms) {
+      const existingTerm = await db
+        .select()
+        .from(protectedTerms)
+        .where(eq(protectedTerms.term, term))
+        .limit(1);
+
+      if (existingTerm.length === 0) {
+        await db.insert(protectedTerms).values({
+          term,
+          kind: 'banned_word',
+        });
+      }
+    }
+    console.log('[db:seed] Synced default guardrails.');
+
     console.log('[db:seed] Database structure seed complete. Zero fake content created.');
   } catch (err) {
     console.error('❌ [db:seed] Failed to seed database:', err);
