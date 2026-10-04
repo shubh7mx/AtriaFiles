@@ -134,6 +134,8 @@ export const wsServerEventSchema = z.discriminatedUnion('type', [
     type: z.literal('reaction'),
     messageId: z.string(),
     reactions: reactionSummarySchema,
+    userId: z.string().optional(),
+    userHandle: z.string().optional(),
   }),
   z.object({
     type: z.literal('typing'),

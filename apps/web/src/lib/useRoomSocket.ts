@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import type {
-  ChatMessageDto,
-  AllowedEmoji,
-  ReactionSummary,
-  WsServerEvent,
+import {
+  type ChatMessageDto,
+  type AllowedEmoji,
+  type ReactionSummary,
+  type WsServerEvent,
+  ALLOWED_EMOJIS,
 } from '@atrifiles/shared';
 import { useAuth } from './auth';
 import { wsManager } from './wsManager';
+
+function createEmptyReactions(): ReactionSummary {
+  const summary: Record<string, { count: number; reacted: boolean }> = {};
+  for (const emoji of ALLOWED_EMOJIS) {
+    summary[emoji] = { count: 0, reacted: false };
+  }
+  return summary as ReactionSummary;
+}
 
 export interface OptimisticChatMessage extends ChatMessageDto {
   isOptimistic?: boolean;
@@ -165,12 +174,31 @@ export function useRoomSocket({
       else if (payload.type === 'reaction') {
         if (serverMapRef.current.has(payload.messageId)) {
           const msg = serverMapRef.current.get(payload.messageId)!;
+          const currentHandle = user?.handle;
+          const isFromSelf = Boolean(
+            (payload as any).userHandle && currentHandle && (payload as any).userHandle === currentHandle,
+          );
+
+          const prevSummary = msg.reactions || createEmptyReactions();
+          const nextSummary = createEmptyReactions();
+
+          for (const emoji of ALLOWED_EMOJIS) {
+            const serverCount = payload.reactions?.[emoji]?.count ?? 0;
+            const myReacted = isFromSelf
+              ? (payload.reactions?.[emoji]?.reacted ?? false)
+              : (prevSummary[emoji]?.reacted ?? false);
+            nextSummary[emoji] = {
+              count: serverCount,
+              reacted: myReacted,
+            };
+          }
+
           serverMapRef.current.set(payload.messageId, {
             ...msg,
-            reactions: payload.reactions,
+            reactions: nextSummary,
           });
           syncMessages();
-          onReactionUpdated?.(payload.messageId, payload.reactions);
+          onReactionUpdated?.(payload.messageId, nextSummary);
         }
       }
 
@@ -359,12 +387,35 @@ export function useRoomSocket({
     [roomSlug, syncMessages],
   );
 
-  // Toggle Reaction with WebSocket + HTTP Resilient API
+  // Toggle Reaction with Optimistic Update + WebSocket + Resilient HTTP API
   const toggleReaction = useCallback(
     async (messageId: string, emoji: AllowedEmoji) => {
       if (!user) return;
 
-      // 1. Send WebSocket event
+      // 1. Snapshot previous state for rollback if needed
+      const target = serverMapRef.current.get(messageId);
+      const originalReactions = target ? { ...target.reactions } : undefined;
+
+      // 2. Immediate optimistic update
+      if (target) {
+        const prevSummary = target.reactions || createEmptyReactions();
+        const currentEmojiState = prevSummary[emoji] || { count: 0, reacted: false };
+        const nextReacted = !currentEmojiState.reacted;
+        const nextCount = Math.max(0, currentEmojiState.count + (nextReacted ? 1 : -1));
+
+        const nextSummary: ReactionSummary = {
+          ...prevSummary,
+          [emoji]: { count: nextCount, reacted: nextReacted },
+        };
+
+        serverMapRef.current.set(messageId, {
+          ...target,
+          reactions: nextSummary,
+        });
+        syncMessages();
+      }
+
+      // 3. Send WebSocket event
       wsManager.send({
         type: 'react',
         messageId,
@@ -372,19 +423,40 @@ export function useRoomSocket({
         room: roomSlug,
       } as any);
 
-      // 2. Resilient HTTP Fallback
+      // 4. HTTP Persistence with rollback on error
       try {
-        await fetch(`/api/rooms/messages/${messageId}/reactions`, {
+        const res = await fetch(`/api/rooms/messages/${messageId}/reactions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
           body: JSON.stringify({ emoji }),
         });
-      } catch {
-        // Best effort
+        if (!res.ok) {
+          throw new Error('Reaction failed');
+        }
+        const data = await res.json();
+        if (data.ok && data.reactions) {
+          const currentTarget = serverMapRef.current.get(messageId);
+          if (currentTarget) {
+            serverMapRef.current.set(messageId, {
+              ...currentTarget,
+              reactions: data.reactions,
+            });
+            syncMessages();
+          }
+        }
+      } catch (err) {
+        // Rollback on failure
+        if (target && originalReactions) {
+          serverMapRef.current.set(messageId, {
+            ...target,
+            reactions: originalReactions as ReactionSummary,
+          });
+          syncMessages();
+        }
       }
     },
-    [user, roomSlug],
+    [user, roomSlug, syncMessages],
   );
 
   return {

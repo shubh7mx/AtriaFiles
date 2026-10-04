@@ -811,6 +811,35 @@ roomsRouter.post('/messages/:id/reactions', requireAuth, async (c) => {
     }
   }
 
+  // Get message room to broadcast update
+  try {
+    const [msgRecord] = await db
+      .select({ roomId: messages.roomId })
+      .from(messages)
+      .where(eq(messages.id, BigInt(messageId)))
+      .limit(1);
+
+    if (msgRecord) {
+      const [roomRecord] = await db
+        .select({ slug: rooms.slug })
+        .from(rooms)
+        .where(eq(rooms.id, msgRecord.roomId))
+        .limit(1);
+
+      if (roomRecord) {
+        hub.broadcast(roomRecord.slug, {
+          type: 'reaction',
+          messageId,
+          reactions: summary,
+          userId: currentUser.id,
+          userHandle: currentUser.handle,
+        });
+      }
+    }
+  } catch {
+    // Best effort broadcast
+  }
+
   return c.json({
     ok: true,
     messageId,

@@ -262,12 +262,14 @@ export function setupWebSocketServer(server: any) {
 
           // Broadcast reaction update across active subscribed rooms
           const activeRoomList = Array.from(ws.activeRooms);
-          const roomToBroadcast = activeRoomList.length > 0 ? activeRoomList[0]! : 'general';
+          const roomToBroadcast = (event as any).room || (activeRoomList.length > 0 ? activeRoomList[0]! : 'general');
 
           hub.broadcast(roomToBroadcast, {
             type: 'reaction',
             messageId: event.messageId,
             reactions: summary as any,
+            userId: user.id,
+            userHandle: user.handle,
           });
           return;
         }

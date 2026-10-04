@@ -3,65 +3,45 @@ import React, {
   useRef,
   useEffect,
   useCallback,
+  useLayoutEffect,
 } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   Send,
   Info,
   Reply,
-  Sparkles,
   ArrowDown,
   X,
   ArrowLeft,
-  Smile,
   Copy,
   Check,
   Menu,
+  Flag,
 } from 'lucide-react';
 import {
-  Avatar,
   SheetModal,
   Button,
   Badge,
 } from '../ui';
+import { ReportSheet } from '../ui/ReportSheet';
 import { GifPicker } from './GifPicker';
 import { MobileDrawer } from '../layout/MobileDrawer';
-import { SmartFloating } from '../ui/SmartFloating';
+import {
+  ChatMessageItem,
+  EMOJI_MAP,
+  QUICK_REACTION_EMOJIS,
+} from './ChatMessageItem';
 import { useRoomSocket } from '../../lib/useRoomSocket';
 import { useAuth } from '../../lib/auth';
-import { UserLink } from '../profile/UserLink';
 import {
   type ChatMessageDto,
   type RoomSummaryDto,
-  type AllowedEmoji,
 } from '@atrifiles/shared';
 
 export interface ChatViewProps {
   roomSlug?: string;
   onOpenInfo?: () => void;
-}
-
-type ReactionType = 'heart' | 'fire' | 'laugh' | 'eyes' | 'clap' | 'skull';
-
-const EMOJI_MAP: Record<ReactionType, string> = {
-  heart: '❤️',
-  fire: '🔥',
-  laugh: '😂',
-  eyes: '👀',
-  clap: '👏',
-  skull: '💀',
-};
-
-const QUICK_REACTION_EMOJIS: ReactionType[] = ['heart', 'fire', 'laugh', 'eyes', 'clap', 'skull'];
-
-function formatTime(iso: string) {
-  try {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
 }
 
 export const ChatView: React.FC<ChatViewProps> = ({
@@ -71,19 +51,47 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const currentSlug = roomSlug;
   const navigate = useNavigate();
   const { user } = useAuth();
+
   const [inputText, setInputText] = useState('');
   const [replyingTo, setReplyingTo] = useState<ChatMessageDto | null>(null);
   const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
   const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isAutoScrollPinned, setIsAutoScrollPinned] = useState(true);
-  const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
-  const [activePickerTargetId, setActivePickerTargetId] = useState<string | null>(null);
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
-  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
 
+  // Smart Scrolling state
+  const [isAutoScrollPinned, setIsAutoScrollPinned] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // Interaction Modals / Sheets
+  const [activeActionMessage, setActiveActionMessage] = useState<ChatMessageDto | null>(null);
+  const [reportingMessage, setReportingMessage] = useState<ChatMessageDto | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  const [actionCopied, setActionCopied] = useState(false);
+
+  // Refs
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isAutoScrollPinnedRef = useRef(true);
+  const hasSettledInitialScrollRef = useRef(false);
+  const prevMessagesCountRef = useRef(0);
+  const currentRoomSlugRef = useRef(currentSlug);
+
+  // Keep ref in sync with state
+  useEffect(() => {
+    isAutoScrollPinnedRef.current = isAutoScrollPinned;
+  }, [isAutoScrollPinned]);
+
+  // Reset scroll initial state when room changes
+  useEffect(() => {
+    if (currentRoomSlugRef.current !== currentSlug) {
+      currentRoomSlugRef.current = currentSlug;
+      hasSettledInitialScrollRef.current = false;
+      setIsAutoScrollPinned(true);
+      isAutoScrollPinnedRef.current = true;
+      setUnreadCount(0);
+      setReplyingTo(null);
+    }
+  }, [currentSlug]);
 
   // Fetch Room Metadata
   const { data: roomInfo } = useQuery<RoomSummaryDto>({
@@ -109,39 +117,106 @@ export const ChatView: React.FC<ChatViewProps> = ({
     emitTypingStop,
   } = useRoomSocket({ roomSlug: currentSlug });
 
-  // TanStack Virtualizer
-  const rowVirtualizer = useVirtualizer({
-    count: messages.length,
-    getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => 68,
-    overscan: 10,
-  });
+  // Smooth or instant scroll to bottom
+  const scrollToBottom = useCallback((smooth = true) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+    setIsAutoScrollPinned(true);
+    isAutoScrollPinnedRef.current = true;
+    setUnreadCount(0);
+  }, []);
 
-  // Track scroll position for stick-to-bottom pinning (<80px from bottom)
+  // Initial load auto-scroll: WhatsApp-quality instant positioning without visible jump
+  useLayoutEffect(() => {
+    if (messages.length > 0 && !hasSettledInitialScrollRef.current) {
+      const el = scrollContainerRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+        // Run on next animation frames to catch any rendered elements / images
+        requestAnimationFrame(() => {
+          if (el) el.scrollTop = el.scrollHeight;
+          requestAnimationFrame(() => {
+            if (el) el.scrollTop = el.scrollHeight;
+            hasSettledInitialScrollRef.current = true;
+          });
+        });
+      }
+    }
+  }, [messages.length]);
+
+  // Track messages count changes for smart scrolling
+  useEffect(() => {
+    if (messages.length > prevMessagesCountRef.current) {
+      if (isAutoScrollPinnedRef.current) {
+        // Auto-follow bottom when user is already near bottom
+        requestAnimationFrame(() => {
+          const el = scrollContainerRef.current;
+          if (el) {
+            el.scrollTo({
+              top: el.scrollHeight,
+              behavior: 'smooth',
+            });
+          }
+        });
+      } else {
+        // User has scrolled up: increment unread pill counter
+        const diff = messages.length - prevMessagesCountRef.current;
+        setUnreadCount((prev) => prev + diff);
+      }
+    }
+    prevMessagesCountRef.current = messages.length;
+  }, [messages.length]);
+
+  // Keep pinned to bottom on container resize / images loading if currently pinned
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (isAutoScrollPinnedRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Scroll listener for smart scroll detection
   const handleScroll = useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    setIsAutoScrollPinned(isAtBottom);
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom < 100;
+    setIsAutoScrollPinned(nearBottom);
+    isAutoScrollPinnedRef.current = nearBottom;
+    if (nearBottom) {
+      setUnreadCount(0);
+    }
   }, []);
 
-  // Stick-to-bottom auto-scroll effect
-  useEffect(() => {
-    if (isAutoScrollPinned && scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+  // Jump to a quoted message with smooth scroll & highlight
+  const handleJumpToMessage = useCallback((messageId: string) => {
+    const targetElement = document.getElementById(`msg-${messageId}`);
+    if (targetElement) {
+      targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMessageId(messageId);
+      setTimeout(() => setHighlightedMessageId(null), 1400);
     }
-  }, [messages.length, isAutoScrollPinned]);
+  }, []);
 
-  const scrollToBottom = () => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTo({
-        top: scrollContainerRef.current.scrollHeight,
-        behavior: 'smooth',
-      });
-      setIsAutoScrollPinned(true);
+  // Handle Reply Selection
+  const handleSelectReply = useCallback((message: ChatMessageDto) => {
+    setReplyingTo(message);
+    setActiveActionMessage(null);
+    if (textareaRef.current) {
+      textareaRef.current.focus();
     }
-  };
+  }, []);
 
+  // Send Message
   const handleSend = () => {
     const trimmed = inputText.trim();
     if (!trimmed) return;
@@ -154,7 +229,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setInputText('');
     setReplyingTo(null);
     emitTypingStop();
-    setIsAutoScrollPinned(true);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+    scrollToBottom(true);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -164,325 +242,144 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
 
-  const handleCopyText = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedMessageId(id);
-    setTimeout(() => setCopiedMessageId(null), 2000);
-  };
-
-  const jumpToMessage = (targetId: string) => {
-    const index = messages.findIndex((m) => m.id === targetId);
-    if (index !== -1) {
-      rowVirtualizer.scrollToIndex(index, { align: 'center', behavior: 'smooth' });
-      setHighlightedMessageId(targetId);
-      setTimeout(() => setHighlightedMessageId(null), 2500);
-    }
+  // Auto-resize textarea
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInputText(e.target.value);
+    emitTyping();
+    const el = e.target;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   };
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#07070A] overflow-hidden select-text text-left font-sans">
-      {/* 1. Header (Sticky, clean full-bleed with back button & hamburger on mobile) */}
-      <header className="h-14 px-3 md:px-6 border-b border-white/10 flex items-center justify-between bg-[#121218]/95 backdrop-blur-xl shrink-0 select-none z-10">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          {/* Mobile Back to Rooms Button */}
+    <div className="flex flex-col h-full w-full bg-[#09090D] text-white relative overflow-hidden select-none">
+      {/* 1. Chat Header */}
+      <header className="h-14 px-3 sm:px-4 border-b border-white/10 bg-[#0D0D14]/90 backdrop-blur-xl flex items-center justify-between z-20 shrink-0 select-none">
+        <div className="flex items-center gap-2 sm:gap-3 overflow-hidden">
+          {/* Mobile Back / Hamburger */}
           <button
             type="button"
-            aria-label="Back to Room List"
+            aria-label="Back to rooms"
             onClick={() => navigate('/rooms')}
-            className="md:hidden p-1.5 rounded-xl text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors"
+            className="md:hidden p-2 -ml-1 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          {/* Hamburger Drawer trigger for mobile */}
           <button
             type="button"
-            aria-label="Open Navigation Menu"
+            aria-label="Open navigation menu"
             onClick={() => setIsDrawerOpen(true)}
-            className="md:hidden p-1.5 rounded-xl text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors"
+            className="md:hidden p-2 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm sm:text-base font-bold text-white font-sans truncate">
-                {roomDisplayName}
-              </h1>
-              {roomInfo?.type === 'feedback' && (
-                <Badge variant="accent" size="sm">BOARD</Badge>
-              )}
-            </div>
-            <p className="text-[11px] text-[#8E8E9A] font-sans truncate max-w-md hidden sm:block">
-              {roomInfo?.description}
-            </p>
+          {/* Room Title & Badge */}
+          <div className="flex items-center gap-2 truncate">
+            <span className="text-base font-bold text-white tracking-tight truncate font-sans">
+              #{roomDisplayName}
+            </span>
+            <Badge variant="neutral" className="text-[10px] hidden sm:inline-flex uppercase font-mono">
+              {roomInfo?.category || 'CAMPUS'}
+            </Badge>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Room Info Trigger */}
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            aria-label="Room details & rules"
+            aria-label="Channel Details"
             onClick={() => {
-              if (onOpenInfo) onOpenInfo();
-              else setIsInfoSheetOpen(true);
+              if (onOpenInfo) {
+                onOpenInfo();
+              } else {
+                setIsInfoSheetOpen(true);
+              }
             }}
-            className="p-2 rounded-xl text-[#8E8E9A] hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+            className="p-2 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
           >
             <Info className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* 2. Message List Area (WhatsApp/Discord-inspired layout with left-to-right blur entrance) */}
+      {/* 2. Message Stream Container */}
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 select-text custom-thin-scrollbar relative"
+        className="flex-1 overflow-y-auto overflow-x-hidden relative py-3 space-y-0.5 select-text focus:outline-none"
       >
         {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 text-center space-y-3 select-none">
-            <div className="w-12 h-12 rounded-2xl bg-[#E5202F]/10 border border-[#E5202F]/20 flex items-center justify-center text-[#E5202F]">
-              <Sparkles className="w-6 h-6" />
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[#8E8E9A] select-none">
+            <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-3">
+              <span className="text-xl">💬</span>
             </div>
-            <div className="text-sm font-semibold text-white font-sans">It's quiet in here.</div>
-            <div className="text-xs text-[#8E8E9A] max-w-xs font-sans">
-              Be the first student to say hi in {roomDisplayName}.
-            </div>
+            <p className="text-sm font-semibold text-white">No messages yet</p>
+            <p className="text-xs text-[#8E8E9A] max-w-xs mt-1">
+              Be the first operative to break the silence in #{roomDisplayName}!
+            </p>
           </div>
         ) : (
-          <div
-            className="w-full relative"
-            style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
-          >
-            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-              const idx = virtualRow.index;
-              const msg = messages[idx];
-              if (!msg) return null;
+          messages.map((msg, index) => {
+            const isMine = !!user && msg.authorHandle === user.handle;
+            const prevMsg = index > 0 ? messages[index - 1] : null;
 
-              const prevMsg = idx > 0 ? messages[idx - 1] : null;
-              const isFirstInGroup =
-                !prevMsg ||
-                prevMsg.authorHandle !== msg.authorHandle ||
-                new Date(msg.createdAt).getTime() - new Date(prevMsg.createdAt).getTime() > 5 * 60 * 1000;
-              const isMine = msg.authorHandle === user?.handle;
-              const isMedia = /(giphy\.com|media\.giphy\.com|\.(gif|png|jpe?g|webp))/i.test(msg.body.trim());
-              const isHighlighted = highlightedMessageId === msg.id;
+            // Grouping logic: new group if author changed or >5 mins gap
+            const isFirstInGroup =
+              !prevMsg ||
+              prevMsg.authorHandle !== msg.authorHandle ||
+              Math.abs(new Date(msg.createdAt).getTime() - new Date(prevMsg.createdAt).getTime()) > 300_000;
 
-              return (
-                <div
-                  key={msg.id || virtualRow.key}
-                  data-index={virtualRow.index}
-                  ref={rowVirtualizer.measureElement}
-                  onMouseEnter={() => setHoveredMessageId(msg.id)}
-                  onMouseLeave={() => setHoveredMessageId(null)}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    transform: `translateY(${virtualRow.start}px)`,
-                  }}
-                  className={`group relative py-1 px-1.5 sm:px-3 rounded-2xl transition-all duration-300 ${
-                    isMine ? 'flex flex-col items-end' : 'flex flex-col items-start'
-                  } ${isFirstInGroup ? 'mt-3' : 'mt-0.5'} ${
-                    isHighlighted ? 'bg-[#E5202F]/20 ring-1 ring-[#E5202F]/50 shadow-[0_0_20px_rgba(229,32,47,0.3)]' : ''
-                  }`}
-                >
-                  {/* Floating Action Toolbar on Hover (Desktop & Mobile) */}
-                  {(hoveredMessageId === msg.id || activePickerTargetId === msg.id) && (
-                    <div
-                      className={`absolute -top-3 z-30 flex items-center gap-0.5 p-1 rounded-xl bg-[#121218]/95 border border-white/20 shadow-2xl backdrop-blur-xl animate-in zoom-in-95 duration-100 ${
-                        isMine ? 'right-4' : 'left-4 sm:left-12'
-                      }`}
-                    >
-                      {/* Reaction Picker Button */}
-                      <SmartFloating
-                        isOpen={activePickerTargetId === msg.id}
-                        onOpenChange={(open) => setActivePickerTargetId(open ? msg.id : null)}
-                        trigger={
-                          <button
-                            type="button"
-                            aria-label="Add reaction"
-                            className="p-1.5 text-[#8E8E9A] hover:text-white rounded-lg hover:bg-white/10 transition-colors"
-                          >
-                            <Smile className="w-3.5 h-3.5" />
-                          </button>
-                        }
-                      >
-                        <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-[#121218]/98 border border-white/20 shadow-2xl backdrop-blur-2xl">
-                          {QUICK_REACTION_EMOJIS.map((emoji) => (
-                            <button
-                              key={emoji}
-                              type="button"
-                              onClick={() => {
-                                toggleReaction(msg.id, emoji as AllowedEmoji);
-                                setActivePickerTargetId(null);
-                              }}
-                              className="p-1 text-base hover:scale-125 transition-transform cursor-pointer"
-                            >
-                              {EMOJI_MAP[emoji]}
-                            </button>
-                          ))}
-                        </div>
-                      </SmartFloating>
+            const isHighlighted = highlightedMessageId === msg.id;
 
-                      {/* Reply Button */}
-                      <button
-                        type="button"
-                        aria-label="Reply to message"
-                        onClick={() => {
-                          setReplyingTo(msg);
-                          textareaRef.current?.focus();
-                        }}
-                        className="p-1.5 text-[#8E8E9A] hover:text-white rounded-lg hover:bg-white/10 transition-colors"
-                      >
-                        <Reply className="w-3.5 h-3.5" />
-                      </button>
-
-                      {/* Copy Text Button */}
-                      <button
-                        type="button"
-                        aria-label="Copy text"
-                        onClick={() => handleCopyText(msg.id, msg.body)}
-                        className="p-1.5 text-[#8E8E9A] hover:text-white rounded-lg hover:bg-white/10 transition-colors"
-                      >
-                        {copiedMessageId === msg.id ? (
-                          <Check className="w-3.5 h-3.5 text-[#30D158]" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Message Container Row */}
-                  <div
-                    className={`flex items-start gap-2.5 max-w-[85%] sm:max-w-[70%] animate-in fade-in slide-in-from-left-3 duration-300 ${
-                      isMine ? 'flex-row-reverse' : 'flex-row'
-                    }`}
-                  >
-                    {/* Avatar (shown on first of group for other users) */}
-                    {!isMine && (
-                      <div className="w-8 shrink-0">
-                        {isFirstInGroup ? (
-                          <UserLink handle={msg.authorHandle}>
-                            <Avatar name={msg.authorHandle} size="sm" className="w-8 h-8 mt-0.5" />
-                          </UserLink>
-                        ) : (
-                          <div className="w-8" />
-                        )}
-                      </div>
-                    )}
-
-                    {/* Message Bubble */}
-                    <div
-                      className={`p-3 rounded-2xl border transition-all text-left font-sans ${
-                        isMine
-                          ? 'bg-[#E5202F]/15 border-[#E5202F]/30 text-white rounded-tr-sm shadow-[0_4px_16px_rgba(229,32,47,0.12)]'
-                          : 'bg-[#121218]/90 border-white/10 text-[#ECECF1] rounded-tl-sm'
-                      }`}
-                    >
-                      {/* Sender handle on first message of group */}
-                      {!isMine && isFirstInGroup && (
-                        <div className="mb-1 text-xs font-semibold text-[#FF5A66]">
-                          <UserLink handle={msg.authorHandle}>
-                            <span className="hover:underline">@{msg.authorHandle}</span>
-                          </UserLink>
-                        </div>
-                      )}
-
-                      {/* Quoted Reply snippet */}
-                      {msg.replyTo && (
-                        <button
-                          type="button"
-                          onClick={() => jumpToMessage(msg.replyTo!.id)}
-                          className="w-full text-left mb-1.5 p-2 rounded-xl bg-black/40 border-l-2 border-[#E5202F] hover:bg-black/60 transition-colors block text-xs"
-                        >
-                          <span className="font-bold text-white/90 block">@{msg.replyTo.authorHandle}</span>
-                          <span className="text-[#8E8E9A] line-clamp-1">{msg.replyTo.body}</span>
-                        </button>
-                      )}
-
-                      {/* Visual Media Card or Plaintext */}
-                      {isMedia ? (
-                        <div className="my-1 rounded-xl overflow-hidden max-w-sm max-h-72 border border-white/10 bg-black/40">
-                          <img
-                            src={msg.body.trim()}
-                            alt="GIF Media"
-                            loading="lazy"
-                            className="w-full h-auto max-h-72 object-contain rounded-xl"
-                          />
-                        </div>
-                      ) : (
-                        <p className="text-xs sm:text-sm leading-relaxed break-words [overflow-wrap:anywhere] font-sans">
-                          {msg.body}
-                        </p>
-                      )}
-
-                      {/* Inline Timestamp */}
-                      <div className="flex items-center justify-end gap-1 mt-1 text-[10px] font-mono text-[#8E8E9A]">
-                        <span>{formatTime(msg.createdAt)}</span>
-                        {isMine && <span className="text-[#30D158] font-bold">✓</span>}
-                      </div>
-
-                      {/* Reaction Chips */}
-                      {msg.reactions && Object.entries(msg.reactions).some(([_, r]) => (r as any).count > 0) && (
-                        <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-1.5 border-t border-white/5">
-                          {Object.entries(msg.reactions).map(([emoji, r]) => {
-                            const count = (r as any).count || 0;
-                            const reacted = (r as any).reacted || false;
-                            if (count === 0) return null;
-                            return (
-                              <button
-                                key={emoji}
-                                type="button"
-                                onClick={() => toggleReaction(msg.id, emoji as AllowedEmoji)}
-                                className={`px-2 py-0.5 rounded-full text-xs flex items-center gap-1 border transition-all cursor-pointer ${
-                                  reacted
-                                    ? 'bg-[#E5202F]/20 border-[#E5202F]/40 text-white'
-                                    : 'bg-white/5 border-white/10 text-[#8E8E9A] hover:text-white'
-                                }`}
-                              >
-                                <span>{EMOJI_MAP[emoji as ReactionType]}</span>
-                                <span className="font-mono text-[10px]">{count}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+            return (
+              <div key={msg.id || `msg-${index}`} id={`msg-${msg.id}`}>
+                <ChatMessageItem
+                  message={msg}
+                  isMine={isMine}
+                  isFirstInGroup={isFirstInGroup}
+                  isHighlighted={isHighlighted}
+                  onReply={handleSelectReply}
+                  onToggleReaction={toggleReaction}
+                  onJumpToMessage={handleJumpToMessage}
+                  onReportMessage={(m) => setReportingMessage(m)}
+                  onOpenMobileActions={(m) => setActiveActionMessage(m)}
+                />
+              </div>
+            );
+          })
         )}
       </div>
 
-      {/* Floating Scroll-to-Bottom Pill */}
+      {/* Floating Smart "New messages" Pill */}
       {!isAutoScrollPinned && (
-        <div className="absolute bottom-20 right-6 z-30 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute bottom-20 right-5 sm:right-8 z-30 animate-in fade-in slide-in-from-bottom-2 duration-200">
           <button
             type="button"
-            onClick={scrollToBottom}
-            className="px-3.5 py-2 rounded-full bg-[#121218]/95 border border-white/20 text-xs font-sans text-white shadow-2xl flex items-center gap-2 hover:bg-[#1E1E28] transition-all cursor-pointer"
+            onClick={() => scrollToBottom(true)}
+            className="px-3.5 py-2 rounded-full bg-[#121218]/95 border border-[#FF3B47]/50 text-xs font-sans text-white shadow-[0_4px_20px_rgba(0,0,0,0.6)] flex items-center gap-2 hover:border-[#FF3B47] hover:scale-105 active:scale-95 transition-all cursor-pointer backdrop-blur-xl group"
           >
-            <ArrowDown className="w-3.5 h-3.5 text-[#E5202F]" />
-            <span>New messages</span>
+            <ArrowDown className="w-3.5 h-3.5 text-[#FF5A66] group-hover:translate-y-0.5 transition-transform" />
+            <span className="font-semibold text-white">
+              {unreadCount > 0
+                ? `${unreadCount} new message${unreadCount > 1 ? 's' : ''}`
+                : 'Latest messages'}
+            </span>
           </button>
         </div>
       )}
 
-      {/* 3. Composer Section (Full width, pinned bottom with typing indicator) */}
-      <footer className="p-3 md:p-4 border-t border-white/10 bg-[#0D0D14]/95 backdrop-blur-xl shrink-0 relative">
-        {/* Subtle Typing Indicator with 3 Animated Dots */}
+      {/* 3. Composer Section */}
+      <footer className="p-2.5 sm:p-3 md:p-4 border-t border-white/10 bg-[#0D0D14]/95 backdrop-blur-xl shrink-0 relative z-20 select-none">
+        {/* Typing Indicator */}
         {typingState.count > 0 && (
           <div className="h-4 flex items-center gap-1.5 px-2 mb-1 text-[11px] text-[#8E8E9A] font-sans">
             <span className="flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#E5202F] animate-pulse" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#E5202F] animate-pulse [animation-delay:150ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#E5202F] animate-pulse [animation-delay:300ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B47] animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B47] animate-pulse [animation-delay:150ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#FF3B47] animate-pulse [animation-delay:300ms]" />
             </span>
             <span>
               {typingState.count === 1
@@ -494,16 +391,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
         {/* Reply Preview Bar */}
         {replyingTo && (
-          <div className="flex items-center justify-between px-3 py-1.5 mb-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-sans">
-            <div className="flex items-center gap-1.5 truncate">
-              <Reply className="w-3.5 h-3.5 text-[#E5202F]" />
-              <span className="text-[#8E8E9A]">Replying to</span>
-              <span className="font-semibold text-white">@{replyingTo.authorHandle}</span>
+          <div className="flex items-center justify-between px-3 py-1.5 mb-2 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-sans animate-in fade-in slide-in-from-bottom-1 duration-150">
+            <div className="flex items-center gap-2 truncate min-w-0 pr-2">
+              <Reply className="w-3.5 h-3.5 text-[#FF5A66] shrink-0" />
+              <span className="text-[#8E8E9A] shrink-0">Replying to</span>
+              <span className="font-semibold text-white shrink-0">@{replyingTo.authorHandle}</span>
+              <span className="text-[#8E8E9A] truncate ml-1 text-[11px]">"{replyingTo.body}"</span>
             </div>
             <button
               type="button"
+              aria-label="Cancel reply"
               onClick={() => setReplyingTo(null)}
-              className="p-1 text-[#8E8E9A] hover:text-white rounded-lg cursor-pointer"
+              className="p-1 text-[#8E8E9A] hover:text-white rounded-lg cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -523,11 +422,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
             );
             setIsGifPickerOpen(false);
             setReplyingTo(null);
+            scrollToBottom(true);
           }}
         />
 
         {/* Input Pill */}
-        <div className="flex items-center gap-2 bg-white/[0.04] border border-white/10 focus-within:border-[#E5202F] rounded-2xl px-3 py-2 transition-all">
+        <div className="flex items-center gap-2 bg-white/[0.04] border border-white/10 focus-within:border-[#FF3B47] rounded-2xl px-2.5 sm:px-3 py-1.5 transition-all">
           <button
             type="button"
             aria-label="Insert GIF"
@@ -541,15 +441,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
             ref={textareaRef}
             rows={1}
             value={inputText}
-            onChange={(e) => {
-              setInputText(e.target.value);
-              emitTyping();
-            }}
+            onChange={handleInputChange}
             onBlur={() => emitTypingStop()}
             onKeyDown={handleKeyDown}
-            placeholder={`Message ${roomDisplayName}...`}
+            placeholder={`Message #${roomDisplayName}...`}
             maxLength={1000}
-            className="flex-1 bg-transparent border-0 ring-0 outline-none text-xs sm:text-sm text-white placeholder-[#8E8E9A] resize-none max-h-28 min-h-6 py-1 font-sans"
+            className="flex-1 bg-transparent border-0 ring-0 outline-none text-xs sm:text-sm text-white placeholder-[#8E8E9A] resize-none max-h-28 min-h-6 py-1 font-sans select-text"
           />
 
           <Button
@@ -557,7 +454,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             size="sm"
             disabled={!inputText.trim()}
             onClick={handleSend}
-            className="rounded-xl shadow-[0_0_12px_rgba(229,32,47,0.35)] shrink-0"
+            className="rounded-xl shadow-[0_0_12px_rgba(255,59,71,0.35)] shrink-0 px-3 py-1.5"
           >
             <Send className="w-3.5 h-3.5" />
           </Button>
@@ -567,18 +464,142 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* Mobile Slide-in Drawer */}
       <MobileDrawer isOpen={isDrawerOpen} onClose={() => setIsDrawerOpen(false)} />
 
+      {/* Mobile / Context Actions Modal */}
+      <SheetModal
+        isOpen={!!activeActionMessage}
+        onClose={() => {
+          setActiveActionMessage(null);
+          setActionCopied(false);
+        }}
+        title="Message Actions"
+      >
+        {activeActionMessage && (
+          <div className="space-y-4 text-left font-sans select-none">
+            {/* Message Preview Snippet */}
+            <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs">
+              <span className="font-semibold text-white block mb-1">
+                @{activeActionMessage.authorHandle}
+              </span>
+              <p className="text-white/80 line-clamp-3 select-text">
+                {activeActionMessage.body}
+              </p>
+            </div>
+
+            {/* Quick Emoji Reaction Strip */}
+            <div>
+              <div className="text-[11px] font-mono text-[#8E8E9A] uppercase tracking-wider mb-2">
+                Quick React
+              </div>
+              <div className="flex items-center justify-between gap-1 p-2 rounded-2xl bg-white/[0.04] border border-white/10">
+                {QUICK_REACTION_EMOJIS.map((emojiKey) => {
+                  const isReacted = activeActionMessage.reactions?.[emojiKey]?.reacted;
+                  return (
+                    <button
+                      key={emojiKey}
+                      type="button"
+                      onClick={() => {
+                        toggleReaction(activeActionMessage.id, emojiKey);
+                        setActiveActionMessage(null);
+                      }}
+                      className={`flex-1 py-2 rounded-xl text-xl flex items-center justify-center transition-transform hover:scale-125 active:scale-95 cursor-pointer ${
+                        isReacted ? 'bg-[#FF3B47]/20 ring-1 ring-[#FF3B47]/50' : 'hover:bg-white/10'
+                      }`}
+                    >
+                      {EMOJI_MAP[emojiKey]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Action Buttons with >=44px Touch Targets */}
+            <div className="space-y-2 pt-2 border-t border-white/10">
+              {/* Reply */}
+              <button
+                type="button"
+                onClick={() => handleSelectReply(activeActionMessage)}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 flex items-center gap-3 text-sm font-semibold text-white transition-colors cursor-pointer"
+              >
+                <Reply className="w-4 h-4 text-[#FF5A66]" />
+                <span>Reply to message</span>
+              </button>
+
+              {/* Copy */}
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(activeActionMessage.body);
+                  } catch {
+                    // Fallback
+                  }
+                  setActionCopied(true);
+                  setTimeout(() => {
+                    setActionCopied(false);
+                    setActiveActionMessage(null);
+                  }, 600);
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 flex items-center gap-3 text-sm font-semibold text-white transition-colors cursor-pointer"
+              >
+                {actionCopied ? (
+                  <>
+                    <Check className="w-4 h-4 text-[#30D158]" />
+                    <span className="text-[#30D158]">Copied to clipboard</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 text-[#8E8E9A]" />
+                    <span>Copy text</span>
+                  </>
+                )}
+              </button>
+
+              {/* Report */}
+              <button
+                type="button"
+                onClick={() => {
+                  const target = activeActionMessage;
+                  setActiveActionMessage(null);
+                  setReportingMessage(target);
+                }}
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-[#FF3B47]/15 border border-white/10 hover:border-[#FF3B47]/30 flex items-center gap-3 text-sm font-semibold text-[#FF5A66] transition-colors cursor-pointer"
+              >
+                <Flag className="w-4 h-4 text-[#FF5A66]" />
+                <span>Report message</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </SheetModal>
+
+      {/* Report Modal */}
+      {reportingMessage && (
+        <ReportSheet
+          isOpen={!!reportingMessage}
+          onClose={() => setReportingMessage(null)}
+          targetType="message"
+          targetId={reportingMessage.id}
+          targetLabel={`Message from @${reportingMessage.authorHandle}`}
+        />
+      )}
+
       {/* Room Details Modal */}
       <SheetModal
         isOpen={isInfoSheetOpen}
         onClose={() => setIsInfoSheetOpen(false)}
-        title={roomDisplayName}
+        title={`#${roomDisplayName}`}
       >
         <div className="space-y-4 text-left font-sans">
           <div>
-            <div className="text-xs font-bold text-white uppercase tracking-wider mb-1">About Channel</div>
+            <div className="text-xs font-bold text-white uppercase tracking-wider mb-1">
+              About Channel
+            </div>
             <p className="text-xs text-[#ECECF1] leading-relaxed">
               {roomInfo?.description || 'General discussion channel for campus students.'}
             </p>
+          </div>
+          <div className="pt-3 border-t border-white/10">
+            <div className="text-xs font-mono text-[#8E8E9A]">Category: {roomInfo?.category || 'social'}</div>
           </div>
         </div>
       </SheetModal>
