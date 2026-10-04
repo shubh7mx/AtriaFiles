@@ -47,6 +47,7 @@ export interface CommentDto {
   id: string;
   confessionId: string;
   parentId: string | null;
+  depth?: number;
   body: string;
   aliasLabel: string; // E.g., "OP", "Anon 1", "Anon 2"
   isOp: boolean;
@@ -54,6 +55,8 @@ export interface CommentDto {
   userVote: number;
   status: 'visible' | 'deleted' | 'hidden';
   createdAt: string;
+  isEdited?: boolean;
+  repliesRemaining?: number;
   replies?: CommentDto[];
 }
 

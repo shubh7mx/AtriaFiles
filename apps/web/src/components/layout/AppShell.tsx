@@ -176,7 +176,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
             <div>
               <span className="text-sm font-bold text-white block">Submit Anonymous Confession</span>
-              <span className="text-xs text-[#8E8E9A] block mt-0.5">Unfiltered campus thoughts &amp; stories</span>
+              <span className="text-xs text-[#8E8E9A] block mt-0.5">Anonymous campus thoughts &amp; stories</span>
             </div>
           </button>
 

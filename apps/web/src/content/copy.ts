@@ -49,6 +49,12 @@ export const COPY = {
     collab: 'Project Collab',
   },
 
+  confessions: {
+    eyebrow: 'Confessions',
+    title: 'Confessions',
+    description: 'Anonymous confessions, reviewed by moderators before they appear.',
+  },
+
   landing: {
     eyebrow: 'Members only · Students',
     headline: 'A private network for Atria students.',

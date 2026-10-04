@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -28,7 +28,7 @@ import {
   GlowCard,
   PageHeader,
   Eyebrow,
-  Tabs,
+  SegmentedControl,
 } from '../components/ui';
 import { useActionModals } from '../components/modals/ActionModalProvider';
 import { StagesView } from '../components/voice/StagesView';
@@ -61,6 +61,26 @@ function getRoomIconComponent(iconName?: string) {
 export function RoomsPage() {
   const { openRequestRoom } = useActionModals();
   const [activeTab, setActiveTab] = useState<'channels' | 'voice'>('channels');
+
+  // Query Launch Feature Flags
+  const { data: flagsData } = useQuery<{ ok: boolean; flags: { voice_enabled: boolean } }>({
+    queryKey: ['flags'],
+    queryFn: async () => {
+      const res = await fetch('/api/flags', { credentials: 'include' });
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const isVoiceEnabled = flagsData?.flags?.voice_enabled ?? false;
+
+  const tabOptions = useMemo(() => {
+    const opts = [{ value: 'channels', label: 'Text Channels' }];
+    if (isVoiceEnabled) {
+      opts.push({ value: 'voice', label: 'Voice & Stages' });
+    }
+    return opts;
+  }, [isVoiceEnabled]);
 
   const { data: groupedRooms, isLoading } = useQuery<GroupedRoomsResponse>({
     queryKey: ['rooms', 'grouped'],
@@ -96,14 +116,16 @@ export function RoomsPage() {
           />
 
           {/* Tab Switcher: Channels vs Voice Stages */}
-          <Tabs
-            items={[
-              { id: 'channels', label: 'Text Channels' },
-              { id: 'voice', label: 'Voice & Stages' },
-            ]}
-            activeId={activeTab}
-            onChange={(id) => setActiveTab(id as any)}
-          />
+          {tabOptions.length > 1 && (
+            <div className="flex justify-start">
+              <SegmentedControl
+                options={tabOptions}
+                value={activeTab}
+                onChange={(id) => setActiveTab(id as any)}
+                ariaLabel="Rooms and stages view switcher"
+              />
+            </div>
+          )}
 
           {activeTab === 'voice' ? (
             <StagesView />

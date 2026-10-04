@@ -31,4 +31,5 @@ export * from './StatNumber';
 export * from './GlowButton';
 export * from './Primitives';
 export * from './Icon';
+export * from './SegmentedControl';
 export * from './UserTags';

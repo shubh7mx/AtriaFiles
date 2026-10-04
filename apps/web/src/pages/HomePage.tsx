@@ -1,5 +1,4 @@
-import React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   MessageSquare,
@@ -15,20 +14,22 @@ import {
   Page,
   Section,
   Stack,
+  useToast,
 } from '../components/ui';
 import { HotConfessionCard } from '../components/home/HotConfessionCard';
 import { useAuth } from '../lib/auth';
 import {
   type GroupedRoomsResponse,
   type ConfessionDto,
-  getHotConfession,
 } from '@atrifiles/shared';
 
 export function HomePage() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const { user } = useAuth();
-  const displayHandle = user?.handle ? `@${user.handle}` : 'Operative';
+  const displayHandle = user?.handle ? `${user.handle}` : 'Operative';
 
-  // Fetch Live Pulse Metrics
+  // Fetch Live Pulse Metrics (Excluding is_test data)
   const { data: pulseData } = useQuery<{
     ok: boolean;
     onlineCount: number;
@@ -44,27 +45,84 @@ export function HomePage() {
     staleTime: 30_000,
   });
 
-  // Fetch Approved Confessions Feed to Dynamically Compute Hottest Topic
-  const { data: confessionsData, isLoading: isLoadingConfessions } = useQuery<{
+  // Fetch Top Hot Approved Confession meeting engagement threshold
+  const { data: hotData, isLoading: isLoadingHot } = useQuery<{
     ok: boolean;
-    confessions: ConfessionDto[];
+    confession: ConfessionDto | null;
   }>({
-    queryKey: ['confessions', 'feed'],
+    queryKey: ['home', 'hot'],
     queryFn: async () => {
-      const res = await fetch('/api/confessions', { credentials: 'include' });
-      if (!res.ok) return { ok: true, confessions: [] };
+      const res = await fetch('/api/home/hot', { credentials: 'include' });
+      if (!res.ok) return { ok: true, confession: null };
       return res.json();
     },
-    staleTime: 30_000,
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
   });
 
-  // Compute dynamically hottest confession via engagement & recency algorithm
-  const hottestConfession = React.useMemo(() => {
-    if (!confessionsData?.confessions || confessionsData.confessions.length === 0) {
-      return null;
+  // Confession Vote Handler with snapshot rollback
+  const handleVote = async (confession: ConfessionDto, desiredDirection: 1 | -1) => {
+    const currentVote = confession.userVote;
+    const currentScore = confession.score;
+    const newVote = currentVote === desiredDirection ? 0 : desiredDirection;
+    const delta = newVote - currentVote;
+
+    queryClient.setQueryData(['home', 'hot'], (old: any) => {
+      if (!old?.confession) return old;
+      return {
+        ...old,
+        confession: {
+          ...old.confession,
+          userVote: newVote,
+          score: old.confession.score + delta,
+          upvotes: old.confession.upvotes + (newVote === 1 ? 1 : currentVote === 1 ? -1 : 0),
+          downvotes: old.confession.downvotes + (newVote === -1 ? 1 : currentVote === -1 ? -1 : 0),
+        },
+      };
+    });
+
+    try {
+      const res = await fetch(`/api/confessions/${confession.id}/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ vote: newVote }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'Vote failed');
+
+      if (data.ok) {
+        queryClient.setQueryData(['home', 'hot'], (old: any) => {
+          if (!old?.confession) return old;
+          return {
+            ...old,
+            confession: {
+              ...old.confession,
+              score: data.score,
+              upvotes: data.upvotes,
+              downvotes: data.downvotes,
+              userVote: data.userVote,
+            },
+          };
+        });
+        queryClient.invalidateQueries({ queryKey: ['confessions'] });
+      }
+    } catch (err: any) {
+      queryClient.setQueryData(['home', 'hot'], (old: any) => {
+        if (!old?.confession) return old;
+        return {
+          ...old,
+          confession: {
+            ...old.confession,
+            userVote: currentVote,
+            score: currentScore,
+          },
+        };
+      });
+      toast.show({ title: 'Vote not recorded', description: err.message, type: 'danger' });
     }
-    return getHotConfession(confessionsData.confessions);
-  }, [confessionsData?.confessions]);
+  };
 
   // Fetch Live Room Metadata directly from server database
   const { data: roomsData } = useQuery<GroupedRoomsResponse>({
@@ -118,7 +176,7 @@ export function HomePage() {
   ];
 
   const onlineCount = pulseData?.onlineCount ?? 1;
-  const confessionsToday = pulseData?.confessionsToday ?? (confessionsData?.confessions?.length || 0);
+  const confessionsToday = pulseData?.confessionsToday ?? 0;
   const statusSegments: string[] = [];
   if (onlineCount > 0) {
     statusSegments.push(`${onlineCount} ${onlineCount === 1 ? 'student' : 'students'} online`);
@@ -134,15 +192,14 @@ export function HomePage() {
 
       <Page maxWidth="960" className="relative z-10 py-6">
         <Stack gap={28}>
-          {/* Header Row: "Hey, <handle>" + Status Line */}
+          {/* Header Row: "Hey, <handle>" + Clean Status Line (No green dot, hidden at zero) */}
           <header className="flex flex-col gap-1 pb-4 border-b border-white/5 text-left">
             <h1 className="text-xl sm:text-2xl font-bold font-sans text-white tracking-tight truncate max-w-2xl">
               Hey, {displayHandle}
             </h1>
             {statusLine ? (
-              <p className="text-xs text-[#8E8E9A] font-sans flex items-center gap-1.5" data-meta="true">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] inline-block animate-pulse shrink-0" />
-                <span>{statusLine}</span>
+              <p className="text-xs text-[#8E8E9A] font-sans" data-meta="true">
+                {statusLine}
               </p>
             ) : null}
           </header>
@@ -150,8 +207,9 @@ export function HomePage() {
           {/* Hero Spotlight: Dynamic HOT RIGHT NOW Card with Living Fiery Aura */}
           <Section>
             <HotConfessionCard
-              confession={hottestConfession}
-              isLoading={isLoadingConfessions}
+              confession={hotData?.confession}
+              isLoading={isLoadingHot}
+              onVote={handleVote}
             />
           </Section>
 

@@ -12,6 +12,9 @@ const BANNED_PATTERNS: { pattern: RegExp; reason: string }[] = [
   { pattern: /\b100%\s+private\b/i, reason: 'Claims of "100% private" are banned' },
   { pattern: /\bunhackable\b/i, reason: 'Claims of "unhackable" are banned' },
   { pattern: /\bunhinged\b/i, reason: 'Unprofessional claim "unhinged" is banned' },
+  { pattern: /\bunfiltered\b/i, reason: 'Claims of "unfiltered" are banned' },
+  { pattern: /\bzero\s+author\s+leakage\b/i, reason: 'Overpromising "zero author leakage" claim is banned' },
+  { pattern: /\bmoderated\s+before\s+publication\s+with\b/i, reason: 'Unapproved phrasing "moderated before publication with" is banned' },
 ];
 
 const SCAN_DIRS = ['apps/web/src', 'docs', 'README.md'];

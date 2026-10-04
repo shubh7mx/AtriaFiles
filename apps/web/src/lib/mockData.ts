@@ -129,7 +129,7 @@ export const MOCK_ROOMS: MockRoom[] = [
     id: 'room-brutal',
     slug: 'brutal',
     name: 'Brutal Feedback',
-    description: 'Unfiltered, constructive critique on courses, cafeteria, and campus life.',
+    description: 'Honest, constructive critique on courses, cafeteria, and campus life.',
     category: 'social',
     onlineCount: 89,
     iconName: 'Flame',

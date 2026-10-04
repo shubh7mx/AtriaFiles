@@ -60,6 +60,7 @@ export const users = pgTable(
     showCohortTag: boolean('show_cohort_tag').notNull().default(false),
     status: userStatusEnum('status').notNull().default('active'),
     isDemo: boolean('is_demo').notNull().default(false),
+    isTest: boolean('is_test').notNull().default(false),
     avatarLockedUntil: timestamp('avatar_locked_until', { withTimezone: true }),
     rulesAcceptedAt: timestamp('rules_accepted_at', { withTimezone: true }),
     handleChangedAt: timestamp('handle_changed_at', { withTimezone: true }),
@@ -428,6 +429,7 @@ export const messages = pgTable(
     clientMsgId: varchar('client_msg_id', { length: 64 }),
     replyToId: bigint('reply_to_id', { mode: 'bigint' }),
     status: messageStatusEnum('status').notNull().default('visible'),
+    isTest: boolean('is_test').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -470,6 +472,7 @@ export const confessions = pgTable(
     downvoteCount: integer('downvote_count').notNull().default(0),
     commentCount: integer('comment_count').notNull().default(0),
     reactionCount: integer('reaction_count').notNull().default(0),
+    isTest: boolean('is_test').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -502,6 +505,7 @@ export const confessionVotes = pgTable(
       .notNull()
       .references(() => confessions.id, { onDelete: 'cascade' }),
     vote: smallint('vote').notNull(), // +1 up, -1 down
+    isTest: boolean('is_test').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -523,6 +527,8 @@ export const comments = pgTable(
       .notNull()
       .references(() => confessions.id, { onDelete: 'cascade' }),
     parentId: uuid('parent_id'),
+    depth: integer('depth').notNull().default(0),
+    path: text('path').notNull().default(''),
     authorId: uuid('author_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
@@ -532,6 +538,7 @@ export const comments = pgTable(
     upvoteCount: integer('upvote_count').notNull().default(0),
     downvoteCount: integer('downvote_count').notNull().default(0),
     status: commentStatusEnum('status').notNull().default('visible'),
+    isTest: boolean('is_test').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -539,6 +546,8 @@ export const comments = pgTable(
   (table) => [
     index('comments_confession_id_idx').on(table.confessionId),
     index('comments_parent_id_idx').on(table.parentId),
+    index('comments_depth_idx').on(table.confessionId, table.depth),
+    index('comments_path_idx').on(table.path),
     index('comments_author_id_idx').on(table.authorId),
     index('comments_created_at_idx').on(table.createdAt),
   ],
@@ -558,6 +567,7 @@ export const commentVotes = pgTable(
       .notNull()
       .references(() => comments.id, { onDelete: 'cascade' }),
     vote: smallint('vote').notNull(), // +1 up, -1 down
+    isTest: boolean('is_test').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -645,6 +655,7 @@ export const collabPosts = pgTable(
     spotsTotal: integer('spots_total').notNull().default(3),
     spotsTaken: integer('spots_taken').notNull().default(1),
     status: collabStatusEnum('status').notNull().default('open'),
+    isTest: boolean('is_test').notNull().default(false),
     deadline: timestamp('deadline', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP + interval '30 days'`),
@@ -683,6 +694,7 @@ export const collabRequests = pgTable(
       .references(() => collabProfiles.id, { onDelete: 'cascade' }),
     status: varchar('status', { length: 16 }).notNull().default('pending'),
     note: varchar('note', { length: 200 }),
+    isTest: boolean('is_test').notNull().default(false),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true })
       .notNull()
@@ -733,6 +745,7 @@ export const collabMembers = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     profileId: uuid('profile_id')
       .references(() => collabProfiles.id, { onDelete: 'cascade' }),
+    isTest: boolean('is_test').notNull().default(false),
     joinedAt: timestamp('joined_at', { withTimezone: true })
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),

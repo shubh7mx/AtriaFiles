@@ -34,6 +34,7 @@ import { mediaRouter } from './routes/media.js';
 import { clientLogRouter } from './routes/client-log.js';
 import { transparencyRouter } from './routes/transparency.js';
 import { flagsRouter } from './routes/flags.js';
+import { homeRouter } from './routes/home.js';
 import { verifyDefaultRoomsHealth } from './lib/default-rooms.js';
 
 export function createApp() {
@@ -134,6 +135,7 @@ export function createApp() {
   app.route('/api/client-log', clientLogRouter);
   app.route('/api/transparency', transparencyRouter);
   app.route('/api/flags', flagsRouter);
+  app.route('/api/home', homeRouter);
 
   // Top-level 404 for unmatched /api routes
   app.notFound((c) => {
