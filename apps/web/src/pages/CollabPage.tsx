@@ -10,6 +10,7 @@ import {
   MessageSquare,
   UserMinus,
   ArrowRight,
+  Trash2,
 } from 'lucide-react';
 import {
   Button,
@@ -57,6 +58,7 @@ export function CollabPage() {
   const [requestNote, setRequestNote] = useState('');
   const [activeRequestsPostId, setActiveRequestsPostId] = useState<string | null>(null);
   const [activeManagePost, setActiveManagePost] = useState<CollabPostDto | null>(null);
+  const [deleteConfirmPost, setDeleteConfirmPost] = useState<CollabPostDto | null>(null);
 
   // Profile Form State
   const [profileName, setProfileName] = useState('');
@@ -293,6 +295,28 @@ export function CollabPage() {
     },
     onError: (err: any) => {
       toast.danger('Action Failed', err.message);
+    },
+  });
+
+  const deletePostMutation = useMutation({
+    mutationFn: async (postId: string) => {
+      const res = await fetch(`/api/collab/posts/${postId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete project');
+      return data;
+    },
+    onSuccess: () => {
+      toast.success('Project Deleted', 'Project listing and squad workspace removed.');
+      setDeleteConfirmPost(null);
+      setActiveManagePost(null);
+      queryClient.invalidateQueries({ queryKey: ['collab', 'posts'] });
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+    },
+    onError: (err: any) => {
+      toast.danger('Delete Failed', err.message);
     },
   });
 
@@ -547,6 +571,17 @@ export function CollabPage() {
                                 className="text-xs cursor-pointer"
                               >
                                 Requests
+                              </Button>
+
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDeleteConfirmPost(post)}
+                                className="text-xs text-[#FF5A66] hover:bg-[#FF3B47]/10 p-2 cursor-pointer"
+                                title="Delete Project Listing"
+                                aria-label="Delete Project Listing"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
                               </Button>
                             </>
                           ) : post.isMember ? (
@@ -935,6 +970,64 @@ export function CollabPage() {
               </div>
             ))
           )}
+
+          {activeManagePost?.isCreator && (
+            <div className="pt-4 border-t border-white/10 flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const target = activeManagePost;
+                  setActiveManagePost(null);
+                  setDeleteConfirmPost(target);
+                }}
+                leftIcon={<Trash2 className="w-3.5 h-3.5 text-[#FF5A66]" />}
+                className="text-[#FF5A66] hover:bg-[#FF3B47]/10 cursor-pointer text-xs"
+              >
+                Delete Project Listing
+              </Button>
+            </div>
+          )}
+        </div>
+      </SheetModal>
+
+      {/* 6. Delete Project Listing Confirmation Modal */}
+      <SheetModal
+        isOpen={Boolean(deleteConfirmPost)}
+        onClose={() => setDeleteConfirmPost(null)}
+        title="Delete Project Listing?"
+        description="Are you sure you want to permanently delete this project listing and its workspace?"
+      >
+        <div className="space-y-4 text-left font-sans">
+          <div className="p-4 rounded-xl bg-[#FF3B47]/10 border border-[#FF3B47]/20 text-xs text-white/90 space-y-1">
+            <span className="font-bold block text-white">
+              "{deleteConfirmPost?.title}"
+            </span>
+            <p className="text-[#8E8E9A]">
+              This will remove the project from public exploration, disband the squad, and delete the private workspace chat.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => setDeleteConfirmPost(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => deleteConfirmPost && deletePostMutation.mutate(deleteConfirmPost.id)}
+              isLoading={deletePostMutation.isPending}
+              className="bg-[#E5202F] hover:bg-[#FF3B47] text-white"
+            >
+              Confirm Delete
+            </Button>
+          </div>
         </div>
       </SheetModal>
     </PageTransition>

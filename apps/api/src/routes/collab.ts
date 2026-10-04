@@ -715,3 +715,40 @@ collabRouter.post('/requests/:id/block', async (c) => {
 
   return c.json({ ok: true, message: 'Requester blocked' });
 });
+
+/**
+ * DELETE /api/collab/posts/:id
+ * Host deletes a project listing and removes associated private room.
+ */
+collabRouter.delete('/posts/:id', async (c) => {
+  const postId = c.req.param('id');
+  const user = c.get('user')!;
+
+  const [post] = await db
+    .select({
+      id: collabPosts.id,
+      authorId: collabPosts.authorId,
+      threadRoomId: collabPosts.threadRoomId,
+    })
+    .from(collabPosts)
+    .where(eq(collabPosts.id, postId))
+    .limit(1);
+
+  if (!post) {
+    return c.json({ ok: false, error: 'Project not found' }, 404);
+  }
+
+  if (post.authorId !== user.id && user.role !== 'admin' && user.role !== 'mod') {
+    return c.json({ ok: false, error: 'Only the project creator can delete this listing' }, 403);
+  }
+
+  // Delete project (cascades to collab_members, collab_requests)
+  await db.delete(collabPosts).where(eq(collabPosts.id, postId));
+
+  // Delete associated private thread room if present
+  if (post.threadRoomId) {
+    await db.delete(rooms).where(eq(rooms.id, post.threadRoomId));
+  }
+
+  return c.json({ ok: true, message: 'Project listing deleted successfully' });
+});

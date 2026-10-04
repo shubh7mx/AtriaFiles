@@ -81,6 +81,7 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   { method: 'POST', path: '/api/collab/requests/:id/decline', description: 'Host decline join request', authRequired: true },
   { method: 'POST', path: '/api/collab/requests/:id/block', description: 'Host block join requester', authRequired: true },
   { method: 'POST', path: '/api/collab/posts/:id/kick', description: 'Kick member from squad', authRequired: true },
+  { method: 'DELETE', path: '/api/collab/posts/:id', description: 'Host delete project collab listing', authRequired: true },
   { method: 'GET', path: '/api/collab', description: 'List open collaboration posts', authRequired: true },
   { method: 'POST', path: '/api/collab', description: 'Create new project collab listing', authRequired: true },
   { method: 'POST', path: '/api/collab/:id/join', description: 'Request to join collab team', authRequired: true },
