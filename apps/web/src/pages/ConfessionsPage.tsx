@@ -15,10 +15,13 @@ import {
   Flag,
   ChevronDown,
   ChevronRight,
+  Trash2,
+  Edit3,
 } from 'lucide-react';
 import {
   Button,
   Badge,
+  Avatar,
   PageTransition,
   Page,
   Section,
@@ -454,6 +457,10 @@ export function ConfessionsPage() {
                       {/* Top Meta Line */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
+                          <Avatar name={c.authorHandle || `Anon_${c.sequentialId}`} size="xs" />
+                          <span className="text-xs font-bold text-white font-sans">
+                            @{c.authorHandle || `Anon${c.sequentialId}`}
+                          </span>
                           <span className="text-xs font-mono font-bold text-[#FF5A66]">
                             #{c.sequentialId}
                           </span>
@@ -590,9 +597,15 @@ export function ConfessionsPage() {
           {activeThreadConfession && (
             <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <Badge variant="neutral" size="sm">
-                  {activeThreadConfession.category}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Avatar name={activeThreadConfession.authorHandle || `Anon_${activeThreadConfession.sequentialId}`} size="xs" />
+                  <span className="text-xs font-bold text-white">
+                    @{activeThreadConfession.authorHandle || `Anon${activeThreadConfession.sequentialId}`}
+                  </span>
+                  <Badge variant="neutral" size="sm">
+                    {activeThreadConfession.category}
+                  </Badge>
+                </div>
                 <span className="text-[11px] font-mono text-[#8E8E9A]">
                   {formatRelativeTime(activeThreadConfession.createdAt)}
                 </span>
@@ -805,18 +818,48 @@ function ThreadCommentNode({
             </button>
 
             {isMenuOpen && (
-              <div className="absolute right-0 top-6 z-30 w-28 py-1 rounded-xl bg-[#121218] border border-white/15 shadow-xl text-xs space-y-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    onReport(comment.id, `Comment by ${comment.aliasLabel}`);
-                  }}
-                  className="w-full px-2.5 py-1 text-left text-[#8E8E9A] hover:text-[#FF5A66] hover:bg-white/5 flex items-center gap-1.5"
-                >
-                  <Flag className="w-3 h-3" />
-                  <span>Report</span>
-                </button>
+              <div className="absolute right-0 top-6 z-30 w-32 py-1 rounded-xl bg-[#121218] border border-white/15 shadow-xl text-xs space-y-0.5">
+                {comment.isMine && !isDeleted && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setIsEditing(true);
+                      }}
+                      className="w-full px-2.5 py-1.5 text-left text-[#8E8E9A] hover:text-white hover:bg-white/5 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        if (window.confirm('Are you sure you want to delete this comment?')) {
+                          onDelete(comment.id);
+                        }
+                      }}
+                      className="w-full px-2.5 py-1.5 text-left text-[#FF5A66] hover:bg-[#FF3B47]/10 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Delete</span>
+                    </button>
+                  </>
+                )}
+                {!comment.isMine && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onReport(comment.id, `Comment by ${comment.aliasLabel}`);
+                    }}
+                    className="w-full px-2.5 py-1.5 text-left text-[#8E8E9A] hover:text-[#FF5A66] hover:bg-white/5 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Flag className="w-3 h-3" />
+                    <span>Report</span>
+                  </button>
+                )}
               </div>
             )}
           </div>

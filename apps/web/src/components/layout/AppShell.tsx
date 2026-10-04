@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
   Menu,
@@ -9,6 +10,7 @@ import {
 import { SheetModal } from '../ui/SheetModal';
 import { QuickSwitcherModal } from '../navigation/QuickSwitcherModal';
 import { NotificationDropdown } from '../notifications/NotificationDropdown';
+import { NotificationPermissionBanner } from '../notifications/NotificationPermissionBanner';
 import { PrivacyShield } from './PrivacyShield';
 import { MobileFloatingNav } from './MobileFloatingNav';
 import { SmartPwaInstallPrompt } from './SmartPwaInstallPrompt';
@@ -26,6 +28,19 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isChoiceSheetOpen, setIsChoiceSheetOpen] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+
+  // Notifications unread count badge
+  const { data: notifData } = useQuery<{ ok: boolean; unreadCount: number }>({
+    queryKey: ['notifications', 'badge-appshell'],
+    queryFn: async () => {
+      const res = await fetch('/api/notifications', { credentials: 'include' });
+      if (!res.ok) return { ok: true, unreadCount: 0 };
+      return res.json();
+    },
+    refetchInterval: 15_000,
+  });
+
+  const unreadNotifCount = notifData?.unreadCount ?? 0;
 
   // Full-bleed workspace pages (Rooms chat, Messages) fill 100% of the content column
   const isWorkspace =
@@ -96,9 +111,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               type="button"
               aria-label="Notifications"
               onClick={() => setIsNotifOpen(true)}
-              className="p-1.5 rounded-lg text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors"
+              className="p-1.5 rounded-lg text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors relative"
             >
               <Bell className="w-4 h-4" />
+              {unreadNotifCount > 0 && (
+                <span className="absolute 0.5 top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#E5202F] shadow-[0_0_8px_rgba(229,32,47,0.8)]" />
+              )}
             </button>
           </div>
         </header>
@@ -213,6 +231,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
       {/* Smart PWA Install Prompt */}
       <SmartPwaInstallPrompt />
+
+      {/* Browser Web Push / Live Notification Permission Banner */}
+      <NotificationPermissionBanner />
 
       {/* Mobile Floating Nav (58px floating pill) */}
       <MobileFloatingNav />

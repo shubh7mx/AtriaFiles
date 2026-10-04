@@ -183,8 +183,8 @@ class WsManager {
     let targetRoom: string | null = null;
     if (event.type === 'message') {
       targetRoom = event.message.roomSlug;
-    } else if (event.type === 'presence' || event.type === 'typing') {
-      targetRoom = event.room;
+    } else if (event.type === 'presence' || event.type === 'typing' || event.type === 'reaction') {
+      targetRoom = (event as any).room || null;
     }
 
     if (targetRoom && this.roomSubscriptions.has(targetRoom)) {

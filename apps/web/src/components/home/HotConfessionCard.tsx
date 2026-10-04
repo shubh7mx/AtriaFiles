@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Flame, MessageSquare, ArrowBigUp, ArrowBigDown } from 'lucide-react';
-import { Badge, Tooltip } from '../ui';
+import { Badge, Tooltip, Avatar } from '../ui';
 import { type ConfessionDto } from '@atrifiles/shared';
 
 export interface HotConfessionCardProps {
@@ -105,6 +105,11 @@ export const HotConfessionCard: React.FC<HotConfessionCardProps> = ({
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-[#FF3B47]/15 border border-[#FF3B47]/30 text-[#FF5A66] shadow-[0_0_12px_rgba(255,59,71,0.25)]">
               <Flame className="w-3.5 h-3.5 text-[#FF5A66] animate-bounce [animation-duration:2.5s]" />
               <span>HOT RIGHT NOW</span>
+            </span>
+
+            <Avatar name={confession.authorHandle || `Anon_${confession.sequentialId}`} size="xs" />
+            <span className="text-xs font-bold text-white font-sans">
+              @{confession.authorHandle || `Anon${confession.sequentialId}`}
             </span>
 
             <span className="text-xs font-mono font-bold text-[#FF5A66]">

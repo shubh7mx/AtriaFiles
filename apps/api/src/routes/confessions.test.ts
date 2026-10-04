@@ -73,7 +73,7 @@ describe('Confessions & Moderation Lifecycle Integration Tests', () => {
     const approvedItem = afterData.confessions.find((c) => c.id === confessionId);
     expect(approvedItem).toBeDefined();
     expect(approvedItem?.authorId).toBeUndefined();
-    expect(approvedItem?.authorHandle).toBeUndefined();
+    expect(approvedItem?.authorHandle).toBeDefined();
   });
 
   it('Hard moderation rejects phone numbers and forbidden personal contact details with 422', async () => {

@@ -14,6 +14,8 @@ import {
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { sendPairRequestSchema, type PairRequestDto, type PairDto } from '@atrifiles/shared';
+import { decryptEmail } from '../lib/crypto.js';
+import { sendDmRequestEmail, sendDmAcceptedEmail } from '../lib/mailer.js';
 
 export const pairsRouter = new Hono<AppEnv>();
 
@@ -283,6 +285,14 @@ pairsRouter.post('/request', async (c) => {
     payload: { requestId: createdReq!.id, senderHandle: user.handle },
   });
 
+  // Transactional Email Notification
+  const targetEmail = decryptEmail(targetUser.deliveryEmailEncrypted);
+  if (targetEmail) {
+    sendDmRequestEmail(targetEmail, user.handle, initialMessage || undefined).catch((err) => {
+      console.warn('[pairs:request] Email notification failed:', err);
+    });
+  }
+
   return c.json({ ok: true, requestId: createdReq!.id, message: 'Pair request sent.' }, 201);
 });
 
@@ -344,6 +354,19 @@ pairsRouter.post('/:id/accept', async (c) => {
     type: 'pair_accepted',
     payload: { threadId: thread!.id, handle: user.handle },
   });
+
+  // Transactional Email Notification
+  try {
+    const [fromUser] = await db.select().from(users).where(eq(users.id, req.fromUserId)).limit(1);
+    if (fromUser) {
+      const fromEmail = decryptEmail(fromUser.deliveryEmailEncrypted);
+      if (fromEmail) {
+        sendDmAcceptedEmail(fromEmail, user.handle).catch((err) => {
+          console.warn('[pairs:accept] Email delivery failed:', err);
+        });
+      }
+    }
+  } catch {}
 
   return c.json({ ok: true, threadId: thread!.id });
 });

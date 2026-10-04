@@ -47,6 +47,7 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
 
   // Rooms & Messages
   { method: 'GET', path: '/api/rooms', description: 'List grouped campus rooms', authRequired: true },
+  { method: 'GET', path: '/api/rooms/presence', description: 'Get live online presence across rooms', authRequired: false },
   { method: 'GET', path: '/api/rooms/:slug', description: 'Get room metadata by slug', authRequired: true },
   { method: 'GET', path: '/api/rooms/:slug/messages', description: 'Get paginated room messages', authRequired: true },
   { method: 'POST', path: '/api/rooms/:slug/messages', description: 'Post new message to room', authRequired: true },

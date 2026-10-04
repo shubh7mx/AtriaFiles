@@ -4,6 +4,7 @@ import { db } from '../db/connection.js';
 import {
   confessions,
   confessionVotes,
+  users,
 } from '../db/schema/tables.js';
 import { type ConfessionDto } from '@atrifiles/shared';
 import { type AppEnv } from '../middlewares/auth.js';
@@ -42,8 +43,10 @@ homeRouter.get('/hot', async (c) => {
       commentCount: confessions.commentCount,
       isSelfHarm: confessions.isSelfHarm,
       createdAt: confessions.createdAt,
+      authorHandle: users.handle,
     })
     .from(confessions)
+    .leftJoin(users, eq(confessions.authorId, users.id))
     .where(
       and(
         eq(confessions.status, 'approved'),
@@ -87,6 +90,7 @@ homeRouter.get('/hot', async (c) => {
     targetBranch: r.targetBranch || undefined,
     targetSection: r.targetSection || undefined,
     forLabel,
+    authorHandle: r.authorHandle || undefined,
     status: r.status as any,
     score: r.score,
     upvotes: r.upvoteCount,

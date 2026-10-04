@@ -49,6 +49,8 @@ export const users = pgTable(
     // Strictly HMAC-SHA256 hex string — never plaintext email
     emailHash: varchar('email_hash', { length: 64 }).notNull(),
     emailHashVersion: smallint('email_hash_version').notNull().default(1),
+    // AES-256 encrypted email for transactional alerts (DMs, collab, popular posts)
+    deliveryEmailEncrypted: text('delivery_email_encrypted'),
     // Anonymous handle e.g. "RedFox42"
     handle: varchar('handle', { length: 32 }).notNull(),
     avatarConfig: jsonb('avatar_config'),

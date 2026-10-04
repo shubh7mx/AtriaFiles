@@ -4,7 +4,7 @@ import { requestOtpSchema, verifyOtpSchema } from '@atrifiles/shared';
 import { env } from '../config.js';
 import { db } from '../db/connection.js';
 import { users, otpCodes, sessions } from '../db/schema/index.js';
-import { hashEmail, hashSecret, generateRandomHandle } from '../lib/crypto.js';
+import { hashEmail, hashSecret, generateRandomHandle, encryptEmail } from '../lib/crypto.js';
 import { rateLimiter, generateOtpCode, generateSessionToken } from '../lib/rate-limiter.js';
 import { sendOtpEmail } from '../lib/mailer.js';
 import { generateDefaultAvatarConfig } from '../lib/avatar-engine.js';
@@ -245,6 +245,7 @@ authRouter.post('/verify-otp', async (c) => {
         emailHash,
         handle,
         avatarConfig,
+        deliveryEmailEncrypted: encryptEmail(rawEmail),
         role: 'member',
         status: 'active',
       })
@@ -257,6 +258,11 @@ authRouter.post('/verify-otp', async (c) => {
     if (user.status === 'banned') {
       return c.json({ ok: false, error: 'Account suspended.' }, 403);
     }
+    // Update delivery email
+    await db
+      .update(users)
+      .set({ deliveryEmailEncrypted: encryptEmail(rawEmail) })
+      .where(eq(users.id, user.id));
   }
 
   // Create session (30-day sliding expiry)

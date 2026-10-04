@@ -54,6 +54,32 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
     staleTime: 30_000,
   });
 
+  // Query live online presence across rooms
+  const { data: presenceData } = useQuery<{ ok: boolean; totalOnline: number }>({
+    queryKey: ['rooms', 'presence-nav'],
+    queryFn: async () => {
+      const res = await fetch('/api/rooms/presence');
+      if (!res.ok) return { ok: true, totalOnline: 1 };
+      return res.json();
+    },
+    refetchInterval: 15_000,
+  });
+
+  // Query incoming DM pair requests badge count
+  const { data: pairsIncomingData } = useQuery<{ ok: boolean; incoming: any[] }>({
+    queryKey: ['pairs', 'incoming-badge-nav'],
+    queryFn: async () => {
+      const res = await fetch('/api/pairs/incoming', { credentials: 'include' });
+      if (!res.ok) return { ok: true, incoming: [] };
+      return res.json();
+    },
+    enabled: !!user,
+    refetchInterval: 15_000,
+  });
+
+  const totalOnlineCount = presenceData?.totalOnline ?? 1;
+  const pendingIncomingDmCount = pairsIncomingData?.incoming?.length ?? 0;
+
   const mySquads = (collabData?.posts || []).filter((p) => (p.isCreator || p.isMember) && Boolean(p.threadRoomSlug));
 
   const chatRooms = [
@@ -98,6 +124,8 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
             {PRIMARY_NAV_ITEMS.filter((item) => item.route && item.placement.includes('rail')).map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.route || (item.route !== '/home' && pathname.startsWith(item.route!));
+              const isRooms = item.id === 'rooms';
+              const isMessages = item.id === 'messages';
 
               return (
                 <NavLink
@@ -112,6 +140,14 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
                   }`}
                 >
                   <Icon className="w-5 h-5" />
+                  {isRooms && (
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#30D158] border border-[#07070A]" title={`${totalOnlineCount} online`} />
+                  )}
+                  {isMessages && pendingIncomingDmCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#E5202F] text-white text-[9px] font-mono font-bold flex items-center justify-center shadow-[0_0_8px_rgba(229,32,47,0.6)]">
+                      {pendingIncomingDmCount}
+                    </span>
+                  )}
                   {isActive && (
                     <span className="absolute -left-2 top-2 bottom-2 w-1 bg-[#E5202F] rounded-r-full" />
                   )}
@@ -215,6 +251,17 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </div>
+                {item.id === 'rooms' && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] animate-pulse" />
+                    {totalOnlineCount} online
+                  </span>
+                )}
+                {item.id === 'messages' && pendingIncomingDmCount > 0 && (
+                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-[#E5202F] text-white animate-pulse">
+                    {pendingIncomingDmCount}
+                  </span>
+                )}
                 {isCollab && mySquads.length > 0 && (
                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-[#FF3B47]/20 border border-[#FF3B47]/35 text-[#FF5A66]">
                     {mySquads.length}

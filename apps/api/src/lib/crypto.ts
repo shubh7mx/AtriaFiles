@@ -1,10 +1,42 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
 import argon2 from 'argon2';
 import { env } from '../config.js';
 import { makeSampleHandle } from '@atrifiles/shared';
 
 // Fixed application pepper for pre-hashing
 const ARGON2_PEPPER = Buffer.from('atrifiles-argon2-prehash-salt-2026');
+
+/**
+ * Encrypts an email address for secure transactional notification delivery.
+ */
+export function encryptEmail(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  const key = Buffer.from(env.SESSION_SECRET.padEnd(32, '0').slice(0, 32), 'utf-8');
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(normalized, 'utf-8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+/**
+ * Decrypts an encrypted email payload for transactional notifications.
+ */
+export function decryptEmail(encryptedPayload?: string | null): string | null {
+  if (!encryptedPayload || typeof encryptedPayload !== 'string') return null;
+  try {
+    const parts = encryptedPayload.split(':');
+    if (parts.length !== 3) return null;
+    const [ivHex, authTagHex, encryptedHex] = parts;
+    if (!ivHex || !authTagHex || !encryptedHex) return null;
+    const key = Buffer.from(env.SESSION_SECRET.padEnd(32, '0').slice(0, 32), 'utf-8');
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(authTagHex, 'hex'));
+    return decipher.update(Buffer.from(encryptedHex, 'hex')).toString('utf-8') + decipher.final('utf-8');
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Computes a fast HMAC-SHA256 hash of an email (Version 1).

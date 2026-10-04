@@ -393,3 +393,246 @@ export async function sendGrievanceResolutionEmail(
     html: htmlContent,
   });
 }
+
+/**
+ * 4. DM / Pair Request Received Notification Email
+ */
+export async function sendDmRequestEmail(
+  toEmail: string,
+  fromHandle: string,
+  initialSnippet?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const snippet = initialSnippet ? `"${initialSnippet}"` : 'wants to connect with you in a private 1-on-1 thread.';
+  const textContent = [
+    `New Pair Request from @${fromHandle}`,
+    '',
+    `@${fromHandle} sent you a private pair request on AtriaFiles:`,
+    `   ${snippet}`,
+    '',
+    'Open https://beta.atriafiles.social/messages to accept or dismiss.',
+    '',
+    '-- AtriaFiles',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      <strong>@${fromHandle}</strong> has requested to pair with you for private 1-on-1 messaging.
+    </p>
+    ${
+      initialSnippet
+        ? `<div class="code-box" style="text-align: left; padding: 14px; font-style: italic; color: #ECECF1; font-size: 13px;">
+            &ldquo;${initialSnippet}&rdquo;
+          </div>`
+        : ''
+    }
+    <div style="text-align: center; margin: 24px 0 12px 0;">
+      <a href="https://beta.atriafiles.social/messages" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+        View &amp; Reply in Messages
+      </a>
+    </div>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'DIRECT MESSAGES',
+    title: `New Pair Request from @${fromHandle}`,
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `[AtriaFiles] New Pair Request from @${fromHandle}`,
+    text: textContent,
+    html: htmlContent,
+  });
+}
+
+/**
+ * 5. DM / Pair Request Accepted Email
+ */
+export async function sendDmAcceptedEmail(
+  toEmail: string,
+  pairedHandle: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const textContent = [
+    `Pair Request Accepted by @${pairedHandle}!`,
+    '',
+    `@${pairedHandle} accepted your pair request. Your private 1-on-1 thread is now open.`,
+    '',
+    'Open https://beta.atriafiles.social/messages to start chatting.',
+    '',
+    '-- AtriaFiles',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      Great news! <strong>@${pairedHandle}</strong> accepted your pair request. Your mutual 1-on-1 conversation thread is now unlocked.
+    </p>
+    <div style="text-align: center; margin: 24px 0 12px 0;">
+      <a href="https://beta.atriafiles.social/messages" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+        Open Conversation
+      </a>
+    </div>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'PAIR UNLOCKED',
+    title: `@${pairedHandle} Accepted Your Request`,
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `[AtriaFiles] @${pairedHandle} accepted your pair request`,
+    text: textContent,
+    html: htmlContent,
+  });
+}
+
+/**
+ * 6. Popular Confession Trending Email
+ */
+export async function sendConfessionPopularEmail(
+  toEmail: string,
+  snippet: string,
+  score: number,
+  commentCount: number,
+): Promise<{ ok: boolean; error?: string }> {
+  const textContent = [
+    `🔥 Your confession is trending on AtriaFiles!`,
+    '',
+    `Your confession has gathered ${score} upvotes and ${commentCount} comments:`,
+    `   "${snippet}"`,
+    '',
+    'Check out the campus reactions: https://beta.atriafiles.social/confessions',
+    '',
+    '-- AtriaFiles',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      Your anonymous confession is gaining high engagement across campus right now with <strong>${score} upvotes</strong> and <strong>${commentCount} comments</strong>!
+    </p>
+    <div class="code-box" style="text-align: left; padding: 14px; color: #ECECF1; font-size: 13px;">
+      &ldquo;${snippet}&rdquo;
+    </div>
+    <div style="text-align: center; margin: 24px 0 12px 0;">
+      <a href="https://beta.atriafiles.social/confessions" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+        View Discussion Feed
+      </a>
+    </div>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'CAMPUS SPOTLIGHT',
+    title: '🔥 Your Confession is Trending',
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `[AtriaFiles] 🔥 Your confession is trending on campus!`,
+    text: textContent,
+    html: htmlContent,
+  });
+}
+
+/**
+ * 7. Collab Request Received Email
+ */
+export async function sendCollabRequestEmail(
+  toEmail: string,
+  projectTitle: string,
+  applicantHandle: string,
+  roleName: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const textContent = [
+    `New Squad Application for "${projectTitle}"`,
+    '',
+    `@${applicantHandle} applied for role: ${roleName}`,
+    '',
+    'Review your squad requests: https://beta.atriafiles.social/collab',
+    '',
+    '-- AtriaFiles',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      <strong>@${applicantHandle}</strong> has applied to join your project squad for <strong>${projectTitle}</strong> (Role: <em>${roleName}</em>).
+    </p>
+    <div style="text-align: center; margin: 24px 0 12px 0;">
+      <a href="https://beta.atriafiles.social/collab" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+        Review Squad Application
+      </a>
+    </div>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'SQUAD COLLAB',
+    title: `New Application for ${projectTitle}`,
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `[AtriaFiles] New application for "${projectTitle}" from @${applicantHandle}`,
+    text: textContent,
+    html: htmlContent,
+  });
+}
+
+/**
+ * 8. Collab Request Accepted Email
+ */
+export async function sendCollabAcceptedEmail(
+  toEmail: string,
+  projectTitle: string,
+  roleName: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const textContent = [
+    `You're in! Application Accepted for "${projectTitle}"`,
+    '',
+    `Your request to join "${projectTitle}" as ${roleName} has been accepted!`,
+    'Your squad workspace and voice channel are now unlocked.',
+    '',
+    'Open your squad workspace: https://beta.atriafiles.social/collab',
+    '',
+    '-- AtriaFiles',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      Congratulations! Your application to join <strong>${projectTitle}</strong> (Role: <em>${roleName}</em>) was accepted.
+    </p>
+    <p class="desc" style="font-size: 13px;">
+      Your squad chat workspace and private voice room are now ready for collaboration.
+    </p>
+    <div style="text-align: center; margin: 24px 0 12px 0;">
+      <a href="https://beta.atriafiles.social/collab" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+        Open Squad Workspace
+      </a>
+    </div>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'SQUAD ACCEPTED',
+    title: `You Joined ${projectTitle}!`,
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `[AtriaFiles] You were accepted into "${projectTitle}"!`,
+    text: textContent,
+    html: htmlContent,
+  });
+}

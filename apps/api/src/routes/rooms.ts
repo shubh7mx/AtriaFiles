@@ -270,6 +270,18 @@ roomsRouter.get('/', async (c) => {
 });
 
 /**
+ * GET /api/rooms/presence
+ * Returns live presence statistics across all active rooms.
+ */
+roomsRouter.get('/presence', async (c) => {
+  return c.json({
+    ok: true,
+    totalOnline: Math.max(1, hub.getTotalOnlineCount()),
+    rooms: hub.getAllOnlineCounts(),
+  });
+});
+
+/**
  * GET /api/rooms/:slug
  * Fetch metadata for a single room by slug.
  */
@@ -638,14 +650,18 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
   );
 
   // Broadcast via Hub to active WebSocket room listeners
-  hub.broadcast(room.slug, {
-    type: 'message',
+  const messageBroadcastPayload = {
+    type: 'message' as const,
     message: {
       ...dto!,
       clientMsgId,
       mine: false, // will be rendered dynamically by recipient
     },
-  });
+  };
+  hub.broadcast(room.slug, messageBroadcastPayload);
+  if (room.id && room.id !== room.slug) {
+    hub.broadcast(room.id, messageBroadcastPayload);
+  }
 
   return c.json({
     ok: true,
@@ -834,19 +850,24 @@ roomsRouter.post('/messages/:id/reactions', requireAuth, async (c) => {
 
     if (msgRecord) {
       const [roomRecord] = await db
-        .select({ slug: rooms.slug })
+        .select({ slug: rooms.slug, id: rooms.id })
         .from(rooms)
         .where(eq(rooms.id, msgRecord.roomId))
         .limit(1);
 
       if (roomRecord) {
-        hub.broadcast(roomRecord.slug, {
-          type: 'reaction',
+        const payload = {
+          type: 'reaction' as const,
+          room: roomRecord.slug,
           messageId,
           reactions: summary,
           userId: currentUser.id,
           userHandle: currentUser.handle,
-        });
+        };
+        hub.broadcast(roomRecord.slug, payload);
+        if (roomRecord.id && roomRecord.id !== roomRecord.slug) {
+          hub.broadcast(roomRecord.id, payload);
+        }
       }
     }
   } catch {

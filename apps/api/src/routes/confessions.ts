@@ -6,6 +6,8 @@ import {
   confessionVotes,
   comments,
   commentVotes,
+  notifications,
+  users,
 } from '../db/schema/index.js';
 import {
   submitConfessionSchema,
@@ -16,6 +18,8 @@ import {
 } from '@atrifiles/shared';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { moderateText } from '../lib/hub.js';
+import { decryptEmail } from '../lib/crypto.js';
+import { sendConfessionPopularEmail } from '../lib/mailer.js';
 
 export const confessionsRouter = new Hono<AppEnv>();
 export const userConfessionsRouter = new Hono<AppEnv>();
@@ -101,8 +105,10 @@ confessionsRouter.get('/', async (c) => {
       commentCount: confessions.commentCount,
       isSelfHarm: confessions.isSelfHarm,
       createdAt: confessions.createdAt,
+      authorHandle: users.handle,
     })
     .from(confessions)
+    .leftJoin(users, eq(confessions.authorId, users.id))
     .where(and(...conditions));
 
   // Deterministic Server-side Ordering
@@ -153,6 +159,7 @@ confessionsRouter.get('/', async (c) => {
       targetBranch: r.targetBranch || undefined,
       targetSection: r.targetSection || undefined,
       forLabel,
+      authorHandle: r.authorHandle || undefined,
       status: r.status as any,
       score: r.score,
       upvotes: r.upvoteCount,
@@ -189,8 +196,10 @@ confessionsRouter.get('/hot-single', async (c) => {
       commentCount: confessions.commentCount,
       isSelfHarm: confessions.isSelfHarm,
       createdAt: confessions.createdAt,
+      authorHandle: users.handle,
     })
     .from(confessions)
+    .leftJoin(users, eq(confessions.authorId, users.id))
     .where(and(eq(confessions.status, 'approved'), eq(confessions.isTest, false)))
     .orderBy(
       sql`(((${confessions.score} + 2 * ${confessions.commentCount} + 1.0) / POW(GREATEST(0.0, EXTRACT(EPOCH FROM (NOW() - ${confessions.createdAt})) / 3600.0) + 2.0, 1.5))) DESC`,
@@ -224,6 +233,7 @@ confessionsRouter.get('/hot-single', async (c) => {
     targetBranch: r.targetBranch || undefined,
     targetSection: r.targetSection || undefined,
     forLabel,
+    authorHandle: r.authorHandle || undefined,
     status: r.status as any,
     score: r.score,
     upvotes: r.upvoteCount,
@@ -378,13 +388,54 @@ confessionsRouter.post('/:id/vote', async (c) => {
 
   const [updated] = await db
     .select({
+      id: confessions.id,
+      body: confessions.body,
+      authorId: confessions.authorId,
       score: confessions.score,
       upvoteCount: confessions.upvoteCount,
       downvoteCount: confessions.downvoteCount,
+      commentCount: confessions.commentCount,
     })
     .from(confessions)
     .where(eq(confessions.id, confessionId))
     .limit(1);
+
+  // Trigger trending notification and email if score reaches popular threshold (>= 5)
+  if (updated && updated.score >= 5 && updated.authorId) {
+    try {
+      const [existingNotif] = await db
+        .select()
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.userId, updated.authorId),
+            eq(notifications.type, 'confession_popular'),
+            sql`${notifications.payload}->>'confessionId' = ${updated.id}`,
+          ),
+        )
+        .limit(1);
+
+      if (!existingNotif) {
+        await db.insert(notifications).values({
+          userId: updated.authorId,
+          type: 'confession_popular',
+          payload: {
+            confessionId: updated.id,
+            snippet: updated.body.slice(0, 100),
+            score: updated.score,
+          },
+        });
+
+        const [authorUser] = await db.select().from(users).where(eq(users.id, updated.authorId)).limit(1);
+        if (authorUser) {
+          const authorEmail = decryptEmail(authorUser.deliveryEmailEncrypted);
+          if (authorEmail) {
+            sendConfessionPopularEmail(authorEmail, updated.body.slice(0, 120), updated.score, updated.commentCount).catch(() => {});
+          }
+        }
+      }
+    } catch {}
+  }
 
   return c.json({
     ok: true,
@@ -472,6 +523,7 @@ confessionsRouter.get('/:id/comments', async (c) => {
       body: r.status === 'deleted' ? '[deleted]' : r.body,
       aliasLabel: r.authorId === confession.authorId ? 'OP' : (aliasMap.get(r.authorId) || 'Anon 2'),
       isOp: r.authorId === confession.authorId,
+      isMine: r.authorId === user.id,
       score: r.upvoteCount - r.downvoteCount,
       userVote: userVoteMap.get(r.id) || 0,
       status: r.status as any,
@@ -486,6 +538,7 @@ confessionsRouter.get('/:id/comments', async (c) => {
       body: parent.status === 'deleted' ? '[deleted]' : parent.body,
       aliasLabel,
       isOp,
+      isMine: parent.authorId === user.id,
       score: parent.upvoteCount - parent.downvoteCount,
       userVote: userVoteMap.get(parent.id) || 0,
       status: parent.status as any,
@@ -545,6 +598,7 @@ confessionsRouter.get('/comments/:id/replies', async (c) => {
     body: r.status === 'deleted' ? '[deleted]' : r.body,
     aliasLabel: r.authorId === confession?.authorId ? 'OP' : (aliasMap.get(r.authorId) || 'Anon 1'),
     isOp: r.authorId === confession?.authorId,
+    isMine: r.authorId === user.id,
     score: r.upvoteCount - r.downvoteCount,
     userVote: userVoteMap.get(r.id) || 0,
     status: r.status as any,

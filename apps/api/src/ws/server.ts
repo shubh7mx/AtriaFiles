@@ -16,7 +16,7 @@ import {
   type WsServerEvent,
   type ChatMessageDto,
 } from '@atrifiles/shared';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, or } from 'drizzle-orm';
 
 const SESSION_COOKIE_NAME = 'af_session';
 const PING_INTERVAL_MS = 30000;
@@ -171,6 +171,29 @@ export function setupWebSocketServer(server: any) {
         if (event.type === 'join') {
           ws.activeRooms.add(event.room);
           hub.join(event.room, subscriber);
+
+          // Resolve alternate room key (slug <-> id)
+          try {
+            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(event.room);
+            const [roomRecord] = await db
+              .select({ id: rooms.id, slug: rooms.slug })
+              .from(rooms)
+              .where(isUuid ? or(eq(rooms.id, event.room), eq(rooms.slug, event.room)) : eq(rooms.slug, event.room))
+              .limit(1);
+
+            if (roomRecord) {
+              if (roomRecord.id && roomRecord.id !== event.room) {
+                ws.activeRooms.add(roomRecord.id);
+                hub.join(roomRecord.id, subscriber);
+              }
+              if (roomRecord.slug && roomRecord.slug !== event.room) {
+                ws.activeRooms.add(roomRecord.slug);
+                hub.join(roomRecord.slug, subscriber);
+              }
+            }
+          } catch {
+            // Best effort resolution
+          }
 
           sendEvent({
             type: 'presence',

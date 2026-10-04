@@ -21,6 +21,8 @@ export interface ConfessionDto {
   targetBranch?: string | undefined;
   targetSection?: string | undefined;
   forLabel?: string | undefined; // E.g., "For: Rahul · CSE · Sec A"
+  authorHandle?: string | undefined;
+  authorAvatarSeed?: number | undefined;
   status: 'pending' | 'approved' | 'rejected' | 'archived';
   score: number;
   upvotes: number;
@@ -51,6 +53,7 @@ export interface CommentDto {
   body: string;
   aliasLabel: string; // E.g., "OP", "Anon 1", "Anon 2"
   isOp: boolean;
+  isMine?: boolean;
   score: number;
   userVote: number;
   status: 'visible' | 'deleted' | 'hidden';

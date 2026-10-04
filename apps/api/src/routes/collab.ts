@@ -9,6 +9,8 @@ import {
   collabMembers,
   rooms,
   roomMembers,
+  users,
+  notifications,
 } from '../db/schema/index.js';
 import {
   createCollabProfileSchema,
@@ -21,6 +23,8 @@ import {
 } from '@atrifiles/shared';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { moderateText } from '../lib/hub.js';
+import { decryptEmail } from '../lib/crypto.js';
+import { sendCollabRequestEmail, sendCollabAcceptedEmail } from '../lib/mailer.js';
 
 export const collabRouter = new Hono<AppEnv>();
 export const userCollabRouter = new Hono<AppEnv>();
@@ -420,6 +424,26 @@ collabRouter.post('/posts/:id/request', async (c) => {
     })
     .onConflictDoNothing();
 
+  // Notify project host via notification and email
+  try {
+    const [hostPost] = await db.select().from(collabPosts).where(eq(collabPosts.id, collabId)).limit(1);
+    if (hostPost) {
+      await db.insert(notifications).values({
+        userId: hostPost.authorId,
+        type: 'collab_request',
+        payload: { collabId, title: hostPost.title, applicantHandle: user.handle },
+      });
+
+      const [hostUser] = await db.select().from(users).where(eq(users.id, hostPost.authorId)).limit(1);
+      if (hostUser) {
+        const hostEmail = decryptEmail(hostUser.deliveryEmailEncrypted);
+        if (hostEmail) {
+          sendCollabRequestEmail(hostEmail, hostPost.title, user.handle, hostPost.category || 'Team Member').catch(() => {});
+        }
+      }
+    }
+  } catch {}
+
   return c.json({ ok: true, message: 'Request submitted to the project host' });
 });
 
@@ -494,6 +518,7 @@ collabRouter.post('/requests/:id/accept', async (c) => {
       requesterProfileId: collabRequests.requesterProfileId,
       requesterUserId: collabProfiles.userId,
       authorId: collabPosts.authorId,
+      title: collabPosts.title,
       spotsTotal: collabPosts.spotsTotal,
       spotsTaken: collabPosts.spotsTaken,
       threadRoomId: collabPosts.threadRoomId,
@@ -538,6 +563,23 @@ collabRouter.post('/requests/:id/accept', async (c) => {
       userId: request.requesterUserId,
     }).onConflictDoNothing();
   }
+
+  // Notify applicant via notification and transactional email
+  try {
+    await db.insert(notifications).values({
+      userId: request.requesterUserId,
+      type: 'collab_accepted',
+      payload: { collabId: request.collabId, title: request.title },
+    });
+
+    const [applicantUser] = await db.select().from(users).where(eq(users.id, request.requesterUserId)).limit(1);
+    if (applicantUser) {
+      const applicantEmail = decryptEmail(applicantUser.deliveryEmailEncrypted);
+      if (applicantEmail) {
+        sendCollabAcceptedEmail(applicantEmail, request.title, 'Squad Member').catch(() => {});
+      }
+    }
+  } catch {}
 
   return c.json({ ok: true, message: 'Member accepted into project squad' });
 });
