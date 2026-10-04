@@ -81,7 +81,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   }, []);
 
   return (
-    <div className="flex flex-col h-full h-[100dvh] w-full overflow-hidden bg-[#07070A] text-[#ECECF1] font-sans">
+    <div className="flex flex-col h-screen h-[100dvh] w-full overflow-hidden bg-[#07070A] text-[#ECECF1] font-sans">
       {/* Mobile Top Bar on Top-Level Pages */}
       {!isWorkspace && (
         <header className="md:hidden h-14 border-b border-white/10 px-4 flex items-center justify-between bg-[#121218]/95 backdrop-blur-xl shrink-0 z-30 select-none">
@@ -125,7 +125,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       )}
 
       {/* Main App Layout Grid */}
-      <div className="flex flex-1 w-full h-full min-h-0 overflow-hidden">
+      <div className="flex flex-1 w-full min-h-0 overflow-hidden">
         {/* 1. Tablet Icon Rail (768px - 1279px) - 72px width */}
         <aside className="hidden md:flex xl:hidden flex-col w-[72px] shrink-0 border-r border-white/10 h-full bg-[#07070A] z-20 select-none min-h-0">
           <NavigationContent

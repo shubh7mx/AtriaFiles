@@ -170,7 +170,7 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
         </div>
 
         {/* Bottom Rail Icons */}
-        <div className="pt-2 flex flex-col items-center gap-3 w-full">
+        <div className="pt-2 flex flex-col items-center gap-3 w-full mt-auto">
           <NavLink
             to="/privacy-center"
             title="Privacy Center"
@@ -360,7 +360,7 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
       </div>
 
       {/* Footer Settings & Profile Card */}
-      <div className="pt-4 border-t border-white/10 space-y-2 mt-4 shrink-0">
+      <div className="pt-4 border-t border-white/10 space-y-2 mt-auto shrink-0">
         <NavLink
           to="/privacy-center"
           onClick={handleLinkClick}
