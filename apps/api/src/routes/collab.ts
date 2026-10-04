@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { eq, and, desc, asc, sql } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   collabProfiles,
@@ -17,6 +17,7 @@ import {
   type CollabProfileDto,
   type CollabPostDto,
   type CollabRequestDto,
+  type CollabMemberDto,
 } from '@atrifiles/shared';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { moderateText } from '../lib/hub.js';
@@ -163,6 +164,13 @@ collabRouter.get('/posts', async (c) => {
     .where(eq(collabProfiles.userId, user.id))
     .limit(1);
 
+  // Get project IDs user has joined as member
+  const memberRows = await db
+    .select({ collabId: collabMembers.collabId })
+    .from(collabMembers)
+    .where(eq(collabMembers.userId, user.id));
+  const memberCollabIds = new Set(memberRows.map((m) => m.collabId));
+
   const rows = await db
     .select({
       id: collabPosts.id,
@@ -179,10 +187,17 @@ collabRouter.get('/posts', async (c) => {
       deadline: collabPosts.deadline,
       authorId: collabPosts.authorId,
       threadRoomId: collabPosts.threadRoomId,
+      threadRoomSlug: rooms.slug,
       createdAt: collabPosts.createdAt,
     })
     .from(collabPosts)
-    .where(eq(collabPosts.status, 'open'))
+    .leftJoin(rooms, eq(collabPosts.threadRoomId, rooms.id))
+    .where(
+      and(
+        eq(collabPosts.isTest, user.isTest),
+        sql`(${collabPosts.status} IN ('open', 'full', 'filled') OR ${collabPosts.authorId} = ${user.id} OR ${collabPosts.id} IN (${memberRows.length > 0 ? sql.join(Array.from(memberCollabIds).map(id => sql`${id}`), sql`, `) : sql`'00000000-0000-0000-0000-000000000000'`}))`,
+      ),
+    )
     .orderBy(desc(collabPosts.createdAt))
     .limit(50);
 
@@ -198,6 +213,9 @@ collabRouter.get('/posts', async (c) => {
 
   const posts: CollabPostDto[] = rows.map((r) => {
     const spotsLeft = Math.max(0, r.spotsTotal - r.spotsTaken);
+    const isCreator = r.authorId === user.id;
+    const isMember = memberCollabIds.has(r.id);
+
     return {
       id: r.id,
       title: r.title,
@@ -213,8 +231,10 @@ collabRouter.get('/posts', async (c) => {
       status: r.status as any,
       deadline: r.deadline.toISOString(),
       postedByLabel: `Posted by a Sem ${r.semester} · ${r.branch} student`,
-      isCreator: r.authorId === user.id,
+      isCreator,
+      isMember,
       hasRequested: requestedCollabIds.has(r.id),
+      threadRoomSlug: (isCreator || isMember) ? (r.threadRoomSlug || undefined) : undefined,
       createdAt: r.createdAt.toISOString(),
     };
   });
@@ -521,7 +541,111 @@ collabRouter.post('/requests/:id/decline', async (c) => {
     .set({ status: 'declined', decidedAt: new Date() })
     .where(eq(collabRequests.id, requestId));
 
-  return c.json({ ok: true });
+  return c.json({ ok: true, message: 'Request declined' });
+});
+
+/**
+ * GET /api/collab/posts/:id/members
+ * Lists confirmed squad members for a project.
+ */
+collabRouter.get('/posts/:id/members', async (c) => {
+  const postId = c.req.param('id');
+
+  const [post] = await db
+    .select({ id: collabPosts.id, authorId: collabPosts.authorId })
+    .from(collabPosts)
+    .where(eq(collabPosts.id, postId))
+    .limit(1);
+
+  if (!post) {
+    return c.json({ ok: false, error: 'Project not found' }, 404);
+  }
+
+  const memberRows = await db
+    .select({
+      userId: collabMembers.userId,
+      profileId: collabProfiles.id,
+      displayName: collabProfiles.displayName,
+      semester: collabProfiles.semester,
+      branch: collabProfiles.branch,
+      avatarSeed: collabProfiles.avatarSeed,
+      joinedAt: collabMembers.joinedAt,
+    })
+    .from(collabMembers)
+    .innerJoin(collabProfiles, eq(collabMembers.profileId, collabProfiles.id))
+    .where(eq(collabMembers.collabId, postId))
+    .orderBy(asc(collabMembers.joinedAt));
+
+  const members: CollabMemberDto[] = memberRows.map((m) => ({
+    userId: m.userId,
+    profileId: m.profileId,
+    displayName: m.displayName,
+    semester: m.semester,
+    branch: m.branch,
+    avatarSeed: m.avatarSeed,
+    isCreator: m.userId === post.authorId,
+    joinedAt: m.joinedAt.toISOString(),
+  }));
+
+  return c.json({ ok: true, members });
+});
+
+/**
+ * POST /api/collab/posts/:id/kick
+ * Host kicks a member from the squad, freeing up a spot.
+ */
+collabRouter.post('/posts/:id/kick', async (c) => {
+  const postId = c.req.param('id');
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+  const { profileId } = body;
+
+  if (!profileId) {
+    return c.json({ ok: false, error: 'Profile ID required' }, 400);
+  }
+
+  const [post] = await db
+    .select({
+      id: collabPosts.id,
+      authorId: collabPosts.authorId,
+      spotsTaken: collabPosts.spotsTaken,
+      threadRoomId: collabPosts.threadRoomId,
+    })
+    .from(collabPosts)
+    .where(eq(collabPosts.id, postId))
+    .limit(1);
+
+  if (!post || post.authorId !== user.id) {
+    return c.json({ ok: false, error: 'Only the project host can manage members' }, 403);
+  }
+
+  const [targetMember] = await db
+    .select({ userId: collabMembers.userId })
+    .from(collabMembers)
+    .where(and(eq(collabMembers.collabId, postId), eq(collabMembers.profileId, profileId)))
+    .limit(1);
+
+  if (!targetMember) {
+    return c.json({ ok: false, error: 'Member not found in squad' }, 404);
+  }
+
+  if (targetMember.userId === post.authorId) {
+    return c.json({ ok: false, error: 'Cannot kick the project creator' }, 400);
+  }
+
+  // Remove from collab_members
+  await db.delete(collabMembers).where(and(eq(collabMembers.collabId, postId), eq(collabMembers.profileId, profileId)));
+
+  // Remove from private thread room
+  if (post.threadRoomId) {
+    await db.delete(roomMembers).where(and(eq(roomMembers.roomId, post.threadRoomId), eq(roomMembers.userId, targetMember.userId)));
+  }
+
+  // Decrement spotsTaken and reopen status
+  const newSpotsTaken = Math.max(1, post.spotsTaken - 1);
+  await db.update(collabPosts).set({ spotsTaken: newSpotsTaken, status: 'open' }).where(eq(collabPosts.id, postId));
+
+  return c.json({ ok: true, message: 'Member removed from squad' });
 });
 
 /**

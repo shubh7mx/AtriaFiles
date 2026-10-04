@@ -18,6 +18,8 @@ import {
   Check,
   Menu,
   Flag,
+  Mic,
+  Radio,
 } from 'lucide-react';
 import {
   SheetModal,
@@ -34,6 +36,7 @@ import {
 } from './ChatMessageItem';
 import { useRoomSocket } from '../../lib/useRoomSocket';
 import { useAuth } from '../../lib/auth';
+import { useVoice } from '../../lib/voiceContext';
 import {
   type ChatMessageDto,
   type RoomSummaryDto,
@@ -51,6 +54,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const currentSlug = roomSlug;
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { isInCall, activeChannelSlug, joinChannel, setFullModalOpen } = useVoice();
 
   const [inputText, setInputText] = useState('');
   const [replyingTo, setReplyingTo] = useState<ChatMessageDto | null>(null);
@@ -286,8 +290,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         </div>
 
-        {/* Room Info Trigger */}
+        {/* Room Header Actions */}
         <div className="flex items-center gap-1.5">
+          {/* Live Voice Channel Button */}
+          {isInCall && activeChannelSlug === currentSlug ? (
+            <button
+              type="button"
+              onClick={() => setFullModalOpen(true)}
+              className="px-2.5 py-1.5 rounded-xl bg-[#30D158]/20 border border-[#30D158]/40 text-[#30D158] flex items-center gap-1.5 text-xs font-semibold cursor-pointer animate-pulse"
+            >
+              <Radio className="w-3.5 h-3.5" />
+              <span>In Voice</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => joinChannel(currentSlug, roomDisplayName)}
+              className="px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 hover:border-[#FF3B47]/40 text-[#8E8E9A] hover:text-white flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Voice</span>
+            </button>
+          )}
+
           <button
             type="button"
             aria-label="Channel Details"

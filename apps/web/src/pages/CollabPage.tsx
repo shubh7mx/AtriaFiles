@@ -1,16 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Plus,
   Inbox,
   Check,
   Briefcase,
   Edit2,
+  Users,
+  MessageSquare,
+  UserMinus,
 } from 'lucide-react';
 import {
   Button,
-  GlowCard,
   Badge,
   PageTransition,
   Page,
@@ -21,16 +23,18 @@ import {
   Input,
   Textarea,
   useToast,
-  Tabs,
+  SegmentedControl,
   Avatar,
 } from '../components/ui';
-import { FormField, ChipInput, Notice } from '../components/ui/FormControls';
+import { FormField, ChipInput } from '../components/ui/FormControls';
 import {
   COLLAB_CATEGORIES,
   COLLAB_MEETING_MODES,
+  APP_ROUTES,
   type CollabProfileDto,
   type CollabPostDto,
   type CollabRequestDto,
+  type CollabMemberDto,
 } from '@atrifiles/shared';
 
 const CAMPUS_BRANCHES = [
@@ -44,7 +48,6 @@ const CAMPUS_BRANCHES = [
 
 export function CollabPage() {
   const toast = useToast();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<'explore' | 'my-projects'>('explore');
@@ -53,30 +56,33 @@ export function CollabPage() {
   const [requestTargetPost, setRequestTargetPost] = useState<CollabPostDto | null>(null);
   const [requestNote, setRequestNote] = useState('');
   const [activeRequestsPostId, setActiveRequestsPostId] = useState<string | null>(null);
+  const [activeManagePost, setActiveManagePost] = useState<CollabPostDto | null>(null);
 
   // Profile Form State
   const [profileName, setProfileName] = useState('');
   const [profileSemester, setProfileSemester] = useState(1);
   const [profileBranch, setProfileBranch] = useState<string>(CAMPUS_BRANCHES[0]);
   const [profileSkills, setProfileSkills] = useState<string[]>([]);
-  const [profileSafetyAck, setProfileSafetyAck] = useState(false);
 
   // Post Form State
   const [postTitle, setPostTitle] = useState('');
-  const [postDescription, setPostDescription] = useState('');
+  const [postDesc, setPostDesc] = useState('');
   const [postCategory, setPostCategory] = useState<string>(COLLAB_CATEGORIES[0]);
-  const [postMeetingMode, setPostMeetingMode] = useState<string>(COLLAB_MEETING_MODES[0]);
   const [postSemester, setPostSemester] = useState(1);
   const [postBranch, setPostBranch] = useState<string>(CAMPUS_BRANCHES[0]);
+  const [postMode, setPostMode] = useState<string>(COLLAB_MEETING_MODES[0]);
   const [postTags, setPostTags] = useState<string[]>([]);
   const [postSpots, setPostSpots] = useState(3);
   const [postDeadlineDays] = useState(30);
 
-  // Filter state
+  // Category Filter State
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   // 1. Fetch Separate Collab Profile
-  const { data: profileData } = useQuery<{ ok: boolean; profile: CollabProfileDto | null }>({
+  const { data: profileData } = useQuery<{
+    ok: boolean;
+    profile: CollabProfileDto | null;
+  }>({
     queryKey: ['collab', 'profile'],
     queryFn: async () => {
       const res = await fetch('/api/collab/profile', { credentials: 'include' });
@@ -87,29 +93,34 @@ export function CollabPage() {
 
   const myProfile = profileData?.profile;
 
-  // Sync profile form fields with existing profile
+  // Initialize profile form
   useEffect(() => {
     if (myProfile) {
       setProfileName(myProfile.displayName);
       setProfileSemester(myProfile.semester);
       setProfileBranch(myProfile.branch);
-      setProfileSkills(myProfile.skills || []);
-      setProfileSafetyAck(true);
+      setProfileSkills(myProfile.skills);
     }
   }, [myProfile]);
 
   // 2. Fetch Public Collab Projects
-  const { data: postsData, isLoading: isPostsLoading } = useQuery<{ ok: boolean; posts: CollabPostDto[] }>({
+  const { data: postsData, isLoading: isLoadingPosts } = useQuery<{
+    ok: boolean;
+    posts: CollabPostDto[];
+  }>({
     queryKey: ['collab', 'posts'],
     queryFn: async () => {
       const res = await fetch('/api/collab/posts', { credentials: 'include' });
       return res.json();
     },
-    refetchInterval: 5_000,
+    staleTime: 30_000,
   });
 
-  // 3. Fetch Host Requests
-  const { data: requestsData } = useQuery<{ ok: boolean; requests: CollabRequestDto[] }>({
+  // 3. Fetch Incoming Requests for Selected Post
+  const { data: requestsData, isLoading: isLoadingRequests } = useQuery<{
+    ok: boolean;
+    requests: CollabRequestDto[];
+  }>({
     queryKey: ['collab', 'requests', activeRequestsPostId],
     queryFn: async () => {
       if (!activeRequestsPostId) return { ok: true, requests: [] };
@@ -119,8 +130,22 @@ export function CollabPage() {
     enabled: Boolean(activeRequestsPostId),
   });
 
+  // 4. Fetch Squad Members for Manage Modal
+  const { data: membersData, isLoading: isLoadingMembers } = useQuery<{
+    ok: boolean;
+    members: CollabMemberDto[];
+  }>({
+    queryKey: ['collab', 'members', activeManagePost?.id],
+    queryFn: async () => {
+      if (!activeManagePost?.id) return { ok: true, members: [] };
+      const res = await fetch(`/api/collab/posts/${activeManagePost.id}/members`, { credentials: 'include' });
+      return res.json();
+    },
+    enabled: Boolean(activeManagePost?.id),
+  });
+
   // Mutations
-  const createProfileMutation = useMutation({
+  const saveProfileMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch('/api/collab/profile', {
         method: 'POST',
@@ -138,7 +163,7 @@ export function CollabPage() {
       return data;
     },
     onSuccess: () => {
-      toast.success('Collab Identity Saved', 'Your separate project profile has been updated.');
+      toast.success('Identity Updated', 'Your separate collab persona has been updated.');
       setIsProfileModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['collab', 'profile'] });
     },
@@ -155,33 +180,31 @@ export function CollabPage() {
         credentials: 'include',
         body: JSON.stringify({
           title: postTitle.trim(),
-          description: postDescription.trim(),
+          description: postDesc.trim(),
           category: postCategory,
-          meetingMode: postMeetingMode,
           semester: postSemester,
           branch: postBranch,
+          meetingMode: postMode,
           tags: postTags,
           spotsTotal: postSpots,
           deadlineDays: postDeadlineDays,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to publish post');
+      if (!res.ok) throw new Error(data.error || 'Failed to create project');
       return data;
     },
-    onSuccess: (data) => {
-      toast.success('Project Published', 'Your squad project is live.');
+    onSuccess: () => {
+      toast.success('Squad Created', 'Project posted! Private group workspace created.');
       setIsCreateModalOpen(false);
       setPostTitle('');
-      setPostDescription('');
+      setPostDesc('');
       setPostTags([]);
       queryClient.invalidateQueries({ queryKey: ['collab', 'posts'] });
-      if (data.threadRoomSlug) {
-        navigate(`/rooms/${data.threadRoomSlug}`);
-      }
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
     },
     onError: (err: any) => {
-      toast.danger('Post Error', err.message);
+      toast.danger('Creation Failed', err.message);
     },
   });
 
@@ -192,10 +215,10 @@ export function CollabPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ note: requestNote.trim() }),
+        body: JSON.stringify({ note: requestNote.trim() || undefined }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to submit request');
+      if (!res.ok) throw new Error(data.error || 'Failed to send request');
       return data;
     },
     onSuccess: () => {
@@ -220,12 +243,56 @@ export function CollabPage() {
       return data;
     },
     onSuccess: () => {
-      toast.success('Member Accepted', 'Squad member added to private group thread.');
+      toast.success('Member Accepted', 'Squad member added to private group workspace.');
+      queryClient.invalidateQueries({ queryKey: ['collab', 'requests'] });
+      queryClient.invalidateQueries({ queryKey: ['collab', 'posts'] });
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+    },
+    onError: (err: any) => {
+      toast.danger('Accept Failed', err.message);
+    },
+  });
+
+  const declineRequestMutation = useMutation({
+    mutationFn: async (reqId: string) => {
+      const res = await fetch(`/api/collab/requests/${reqId}/decline`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to decline request');
+      return data;
+    },
+    onSuccess: () => {
+      toast.info('Request Declined', 'Join request was declined.');
       queryClient.invalidateQueries({ queryKey: ['collab', 'requests'] });
       queryClient.invalidateQueries({ queryKey: ['collab', 'posts'] });
     },
     onError: (err: any) => {
-      toast.danger('Accept Failed', err.message);
+      toast.danger('Decline Failed', err.message);
+    },
+  });
+
+  const kickMemberMutation = useMutation({
+    mutationFn: async ({ postId, profileId }: { postId: string; profileId: string }) => {
+      const res = await fetch(`/api/collab/posts/${postId}/kick`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ profileId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to remove member');
+      return data;
+    },
+    onSuccess: () => {
+      toast.success('Member Removed', 'Squad member was removed from the team and workspace.');
+      queryClient.invalidateQueries({ queryKey: ['collab', 'members'] });
+      queryClient.invalidateQueries({ queryKey: ['collab', 'posts'] });
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+    },
+    onError: (err: any) => {
+      toast.danger('Action Failed', err.message);
     },
   });
 
@@ -248,8 +315,8 @@ export function CollabPage() {
   };
 
   const allPosts = postsData?.posts || [];
-  const myCreatedPosts = allPosts.filter((p) => p.isCreator);
-  const filteredPosts = (activeTab === 'explore' ? allPosts : myCreatedPosts).filter((p) => {
+  const myProjects = allPosts.filter((p) => p.isCreator || p.isMember);
+  const filteredPosts = (activeTab === 'explore' ? allPosts : myProjects).filter((p) => {
     if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
     return true;
   });
@@ -257,31 +324,30 @@ export function CollabPage() {
   return (
     <PageTransition>
       <Page maxWidth="960" className="relative z-10 text-left font-sans">
-        <Stack gap={28}>
+        <Stack gap={24}>
+          {/* Header */}
           <PageHeader
             eyebrow="TEAM FORMATION & SQUADS"
             title="Project Collab"
-            description="Find teammates for hackathons, study groups, and side projects with separate privacy-safe identities."
+            description="Find squad members for hackathons, study groups, projects, and research."
             actions={
               <div className="flex items-center gap-2">
-                {myProfile && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    leftIcon={<Edit2 className="w-3.5 h-3.5" />}
-                    onClick={() => setIsProfileModalOpen(true)}
-                    className="text-xs"
-                  >
-                    Edit Collab Identity
-                  </Button>
-                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Edit2 className="w-3.5 h-3.5" />}
+                  onClick={() => setIsProfileModalOpen(true)}
+                  className="cursor-pointer"
+                >
+                  {myProfile ? 'Edit Identity' : 'Set Identity'}
+                </Button>
+
                 <Button
                   variant="primary"
                   size="sm"
-                  data-testid="collab-create-trigger"
                   leftIcon={<Plus className="w-4 h-4" />}
                   onClick={handleStartPost}
-                  className="shadow-[0_0_16px_rgba(229,32,47,0.35)]"
+                  className="cursor-pointer shadow-[0_0_12px_rgba(255,59,71,0.3)]"
                 >
                   Post a Project
                 </Button>
@@ -289,22 +355,24 @@ export function CollabPage() {
             }
           />
 
-          {/* Active Identity Summary Pill */}
+          {/* Active Persona Banner */}
           {myProfile && (
-            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3 select-none">
+            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3 text-xs backdrop-blur-xl">
               <div className="flex items-center gap-2.5">
-                <Avatar name={myProfile.displayName} size="xs" />
-                <div className="text-xs">
-                  <span className="text-white font-bold">Appearing as: {myProfile.displayName}</span>
-                  <span className="text-[#8E8E9A] block text-[11px]">
-                    Sem {myProfile.semester} &bull; {myProfile.branch} {myProfile.skills?.length > 0 ? `(${myProfile.skills.join(', ')})` : ''}
+                <Avatar name={myProfile.displayName} size="sm" className="w-7 h-7" />
+                <div>
+                  <span className="font-bold text-white block">
+                    {myProfile.displayName}
+                  </span>
+                  <span className="text-[11px] text-[#8E8E9A]">
+                    Sem {myProfile.semester} &bull; {myProfile.branch} {myProfile.skills?.length ? `(${myProfile.skills.join(', ')})` : ''}
                   </span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsProfileModalOpen(true)}
-                className="text-xs font-semibold text-[#FF5A66] hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[#FF5A66] hover:underline flex items-center gap-1 font-semibold cursor-pointer"
               >
                 <Edit2 className="w-3.5 h-3.5" />
                 <span>Edit</span>
@@ -312,27 +380,30 @@ export function CollabPage() {
             </div>
           )}
 
-          {/* Segmented Tabs: Explore vs My Projects */}
-          <Tabs
-            items={[
-              { id: 'explore', label: 'Explore Projects', badge: allPosts.length },
-              { id: 'my-projects', label: 'My Projects', badge: myCreatedPosts.length > 0 ? myCreatedPosts.length : undefined },
-            ]}
-            activeId={activeTab}
-            onChange={(id) => setActiveTab(id as any)}
-          />
+          {/* View Tab Switcher */}
+          <div className="flex items-center justify-between gap-3">
+            <SegmentedControl
+              options={[
+                { value: 'explore', label: 'Explore Squads' },
+                { value: 'my-projects', label: `My Squads (${myProjects.length})` },
+              ]}
+              value={activeTab}
+              onChange={(val) => setActiveTab(val as any)}
+              ariaLabel="Collab view selector"
+            />
+          </div>
 
-          {/* Category Filter Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-thin-scrollbar">
+          {/* Category Filter Pills */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             {['All', ...COLLAB_CATEGORIES].map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium border whitespace-nowrap transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                   selectedCategory === cat
-                    ? 'bg-white/10 border-white/20 text-white font-semibold'
-                    : 'bg-white/[0.02] border-white/5 text-[#8E8E9A] hover:text-white'
+                    ? 'bg-[#FF3B47]/20 border border-[#FF3B47]/50 text-white shadow-[0_0_10px_rgba(255,59,71,0.2)]'
+                    : 'bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 text-[#8E8E9A] hover:text-white'
                 }`}
               >
                 {cat}
@@ -340,163 +411,202 @@ export function CollabPage() {
             ))}
           </div>
 
-          {/* Project Cards Grid */}
+          {/* Projects Feed */}
           <Section>
-            {isPostsLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <GlowCard key={i} intensity="low" className="p-5 h-48 animate-pulse bg-white/[0.02]">
-                    <div className="w-full h-full" />
-                  </GlowCard>
+            {isLoadingPosts ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 animate-pulse h-36" />
                 ))}
               </div>
             ) : filteredPosts.length === 0 ? (
-              <GlowCard intensity="low" className="p-12 text-center space-y-3">
-                <Briefcase className="w-10 h-10 text-[#8E8E9A]/40 mx-auto" />
-                <h3 className="text-sm font-bold text-white font-sans">No projects match</h3>
+              <div className="p-12 text-center rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
+                <Briefcase className="w-10 h-10 text-[#8E8E9A] mx-auto opacity-50" />
+                <p className="text-base font-semibold text-white">No projects found</p>
                 <p className="text-xs text-[#8E8E9A] max-w-sm mx-auto">
-                  Be the first student to post a hackathon squad, research paper, or study group.
+                  {activeTab === 'my-projects'
+                    ? "You haven't posted or joined any project squads yet."
+                    : 'No projects posted in this category yet. Be the first to build a squad!'}
                 </p>
-                <Button variant="primary" size="sm" onClick={handleStartPost} className="mt-2">
+                <Button variant="primary" size="sm" onClick={handleStartPost}>
                   Post a Project
                 </Button>
-              </GlowCard>
+              </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredPosts.map((post) => (
-                  <GlowCard
-                    key={post.id}
-                    intensity="low"
-                    className="p-5 flex flex-col justify-between gap-4 text-left border border-white/10 hover:border-white/20 transition-all"
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <Badge variant="accent" size="sm">
-                          {post.category}
-                        </Badge>
-                        <span className="text-xs font-mono font-semibold text-[#30D158]" data-meta="true">
-                          {post.spotsLeft} {post.spotsLeft === 1 ? 'spot left' : 'spots left'}
-                        </span>
+              <div className="space-y-4">
+                {filteredPosts.map((post) => {
+                  const hasSpots = post.spotsLeft > 0;
+
+                  return (
+                    <div
+                      key={post.id}
+                      className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-white/20 transition-all text-left space-y-4 backdrop-blur-xl shadow-lg"
+                    >
+                      {/* Top Header Line */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="accent" size="sm">
+                              {post.category}
+                            </Badge>
+                            <Badge variant={hasSpots ? 'neutral' : 'warning'} size="sm">
+                              {hasSpots ? `${post.spotsLeft} spot${post.spotsLeft === 1 ? '' : 's'} left` : 'Squad Full'}
+                            </Badge>
+                            {post.isCreator && (
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#FF3B47]/20 border border-[#FF3B47]/40 text-[#FF5A66] font-bold">
+                                HOST
+                              </span>
+                            )}
+                            {post.isMember && !post.isCreator && (
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#30D158]/20 border border-[#30D158]/40 text-[#30D158] font-bold">
+                                MEMBER
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-base sm:text-lg font-bold text-white font-sans mt-1">
+                            {post.title}
+                          </h3>
+                        </div>
+
+                        {/* Open Workspace Chat & Voice Link */}
+                        {post.threadRoomSlug && (post.isCreator || post.isMember) && (
+                          <Link
+                            to={APP_ROUTES.room(post.threadRoomSlug)}
+                            className="px-3 py-1.5 rounded-xl bg-[#FF3B47]/15 hover:bg-[#FF3B47]/25 border border-[#FF3B47]/35 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_12px_rgba(255,59,71,0.2)] shrink-0"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5 text-[#FF5A66]" />
+                            <span>Workspace</span>
+                          </Link>
+                        )}
                       </div>
 
-                      <div>
-                        <h3 className="text-base font-bold text-white font-sans">{post.title}</h3>
-                        <p className="text-xs text-[#8E8E9A] line-clamp-3 leading-relaxed mt-1 font-sans">
-                          {post.description}
-                        </p>
-                      </div>
+                      {/* Description Body */}
+                      <p className="text-xs sm:text-sm text-[#ECECF1] leading-relaxed font-sans select-text whitespace-pre-wrap">
+                        {post.description}
+                      </p>
 
-                      {/* Tag badges */}
+                      {/* Tags */}
                       {post.tags && post.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
+                        <div className="flex flex-wrap gap-1.5">
                           {post.tags.map((t) => (
                             <span
                               key={t}
                               className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/5 text-[10px] font-mono text-[#ECECF1]"
                             >
-                              {t}
+                              #{t}
                             </span>
                           ))}
                         </div>
                       )}
-                    </div>
 
-                    {/* Footer Row: Posted By Label + Action */}
-                    <div className="pt-3 border-t border-white/5 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#8E8E9A] font-sans truncate">
-                        {post.postedByLabel} &bull; {post.meetingMode}
-                      </span>
+                      {/* Footer Row */}
+                      <div className="pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-3">
+                        <span className="text-[11px] text-[#8E8E9A] font-sans">
+                          {post.postedByLabel} &bull; {post.meetingMode}
+                        </span>
 
-                      {post.isCreator ? (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            leftIcon={<Inbox className="w-3.5 h-3.5" />}
-                            onClick={() => setActiveRequestsPostId(post.id)}
-                            className="text-xs"
-                          >
-                            Requests
-                          </Button>
+                        <div className="flex items-center gap-2">
+                          {post.isCreator ? (
+                            <>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                leftIcon={<Users className="w-3.5 h-3.5" />}
+                                onClick={() => setActiveManagePost(post)}
+                                className="text-xs cursor-pointer"
+                              >
+                                Squad ({post.spotsTaken}/{post.spotsTotal})
+                              </Button>
+
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                leftIcon={<Inbox className="w-3.5 h-3.5" />}
+                                onClick={() => setActiveRequestsPostId(post.id)}
+                                className="text-xs cursor-pointer"
+                              >
+                                Requests
+                              </Button>
+                            </>
+                          ) : post.isMember ? (
+                            <span className="text-xs text-[#30D158] font-semibold flex items-center gap-1">
+                              <Check className="w-4 h-4" />
+                              <span>Joined</span>
+                            </span>
+                          ) : post.hasRequested ? (
+                            <span className="text-xs text-[#8E8E9A] font-semibold">
+                              Request Pending
+                            </span>
+                          ) : hasSpots ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleStartRequest(post)}
+                              className="text-xs shrink-0 shadow-[0_0_12px_rgba(255,59,71,0.3)] cursor-pointer"
+                            >
+                              Request to Join
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-[#8E8E9A]">Full</span>
+                          )}
                         </div>
-                      ) : post.hasRequested ? (
-                        <Button variant="ghost" size="sm" disabled className="text-xs text-[#8E8E9A] shrink-0">
-                          Pending
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => handleStartRequest(post)}
-                          className="text-xs shrink-0 shadow-[0_0_12px_rgba(229,32,47,0.3)]"
-                        >
-                          Request to Join
-                        </Button>
-                      )}
+                      </div>
                     </div>
-                  </GlowCard>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Section>
         </Stack>
       </Page>
 
-      {/* 1. Collab Profile Setup Sheet Modal */}
+      {/* 1. Collab Persona Setup Modal */}
       <SheetModal
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
-        title="Collab Identity Profile"
-        description="Separate project identity. Teammates only see this name."
+        title={myProfile ? 'Edit Collab Identity' : 'Create Collab Identity'}
+        description="Your separate persona for group projects. Never shows your main username."
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            createProfileMutation.mutate();
+            saveProfileMutation.mutate();
           }}
-          className="space-y-4 text-left font-sans"
+          className="space-y-4"
         >
-          <Notice variant="neutral" title="Privacy-Safe Project Identity">
-            Your collab profile is completely decoupled from your AtriaFiles account. Teammates never see your AtriaFiles handle.
-          </Notice>
-
-          <FormField
-            label="Display Name"
-            required
-            helperText="2 to 24 characters. Letters, numbers, and spaces only."
-          >
+          <FormField label="Display Name" required helperText="A friendly pseudonym for project teams.">
             <Input
-              placeholder="e.g. Alex, Rahul, or Nickname"
               value={profileName}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setProfileName(e.target.value)}
+              onChange={(e) => setProfileName(e.target.value)}
+              placeholder="e.g. Alex DroneLead"
               required
               maxLength={24}
             />
           </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Semester" required>
+            <FormField label="Semester">
               <select
                 value={profileSemester}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setProfileSemester(Number(e.target.value))}
-                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
+                onChange={(e) => setProfileSemester(parseInt(e.target.value, 10))}
+                className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans focus:border-[#FF3B47] outline-none"
               >
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
-                  <option key={s} value={s} className="bg-[#121218]">
+                  <option key={s} value={s} className="bg-[#121218] text-white">
                     Semester {s}
                   </option>
                 ))}
               </select>
             </FormField>
 
-            <FormField label="Branch" required>
+            <FormField label="Department / Branch">
               <select
                 value={profileBranch}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setProfileBranch(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
+                onChange={(e) => setProfileBranch(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans focus:border-[#FF3B47] outline-none"
               >
                 {CAMPUS_BRANCHES.map((b) => (
-                  <option key={b} value={b} className="bg-[#121218]">
+                  <option key={b} value={b} className="bg-[#121218] text-white">
                     {b}
                   </option>
                 ))}
@@ -504,34 +614,17 @@ export function CollabPage() {
             </FormField>
           </div>
 
-          <FormField label="Skills" optional helperText="Add up to 6 skills (press Enter or comma)">
-            <ChipInput
-              tags={profileSkills}
-              onChange={setProfileSkills}
-              placeholder="e.g. React, Python, UI Design"
-              maxTags={6}
-            />
+          <FormField label="Skills / Tags" helperText="Press Enter after each skill (e.g. ROS, React, C++)">
+            <ChipInput tags={profileSkills} onChange={setProfileSkills} maxTags={6} placeholder="Add a skill..." />
           </FormField>
-
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.02] border border-white/10 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={profileSafetyAck}
-              onChange={(e) => setProfileSafetyAck(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span className="text-xs text-[#ECECF1] leading-relaxed">
-              I understand that meeting in person should always be in public campus areas.
-            </span>
-          </label>
 
           <Button
             type="submit"
             variant="primary"
             size="lg"
-            disabled={!profileSafetyAck || !profileName.trim() || createProfileMutation.isPending}
-            isLoading={createProfileMutation.isPending}
-            className="w-full shadow-[0_0_16px_rgba(229,32,47,0.35)]"
+            isLoading={saveProfileMutation.isPending}
+            disabled={!profileName.trim()}
+            className="w-full"
           >
             Save Collab Identity
           </Button>
@@ -543,48 +636,59 @@ export function CollabPage() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         title="Post a Project Listing"
-        description="Recruit teammates for hackathons, side projects, and study squads."
+        description="Propose a project or hackathon team and form your squad."
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             createPostMutation.mutate();
           }}
-          className="space-y-4 text-left font-sans"
+          className="space-y-4"
         >
           <FormField label="Project Title" required>
             <Input
-              placeholder="e.g. Smart Campus Navigation App"
               value={postTitle}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPostTitle(e.target.value)}
+              onChange={(e) => setPostTitle(e.target.value)}
+              placeholder="e.g. Autonomous Campus Delivery Drone"
               required
               maxLength={80}
             />
           </FormField>
 
+          <FormField label="Description & Roles" required helperText="Describe the project goal, what roles you need, and the tech stack.">
+            <Textarea
+              rows={4}
+              value={postDesc}
+              onChange={(e) => setPostDesc(e.target.value)}
+              placeholder="Building an aerial rover for intra-campus delivery. Looking for embedded C++ and flight controller developers."
+              required
+              maxLength={1000}
+            />
+          </FormField>
+
           <div className="grid grid-cols-2 gap-3">
-            <FormField label="Category" required>
+            <FormField label="Category">
               <select
                 value={postCategory}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPostCategory(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
+                onChange={(e) => setPostCategory(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans focus:border-[#FF3B47] outline-none"
               >
                 {COLLAB_CATEGORIES.map((c) => (
-                  <option key={c} value={c} className="bg-[#121218]">
+                  <option key={c} value={c} className="bg-[#121218] text-white">
                     {c}
                   </option>
                 ))}
               </select>
             </FormField>
 
-            <FormField label="Meeting Mode" required>
+            <FormField label="Meeting Mode">
               <select
-                value={postMeetingMode}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPostMeetingMode(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
+                value={postMode}
+                onChange={(e) => setPostMode(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans focus:border-[#FF3B47] outline-none"
               >
                 {COLLAB_MEETING_MODES.map((m) => (
-                  <option key={m} value={m} className="bg-[#121218]">
+                  <option key={m} value={m} className="bg-[#121218] text-white">
                     {m}
                   </option>
                 ))}
@@ -592,60 +696,46 @@ export function CollabPage() {
             </FormField>
           </div>
 
-          <FormField label="Description & Deliverables" required>
-            <Textarea
-              rows={4}
-              placeholder="Explain project goals, deliverables, and what teammates will build together."
-              value={postDescription}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setPostDescription(e.target.value)}
-              required
-              maxLength={1000}
-            />
+          <FormField label="Spots to Fill" helperText="Total team members excluding you.">
+            <select
+              value={postSpots}
+              onChange={(e) => setPostSpots(parseInt(e.target.value, 10))}
+              className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans focus:border-[#FF3B47] outline-none"
+            >
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                <option key={n} value={n} className="bg-[#121218] text-white">
+                  {n} member{n > 1 ? 's' : ''} needed
+                </option>
+              ))}
+            </select>
           </FormField>
 
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Squad Size (Spots)" required>
-              <Input
-                type="number"
-                min={1}
-                max={10}
-                value={postSpots}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPostSpots(Number(e.target.value))}
-                required
-              />
-            </FormField>
-
-            <FormField label="Required Skills" optional>
-              <ChipInput
-                tags={postTags}
-                onChange={setPostTags}
-                placeholder="e.g. Flutter, ROS"
-                maxTags={5}
-              />
-            </FormField>
-          </div>
+          <FormField label="Tech Stack / Tags">
+            <ChipInput tags={postTags} onChange={setPostTags} maxTags={5} placeholder="e.g. python, ros, cad" />
+          </FormField>
 
           <Button
             type="submit"
             variant="primary"
             size="lg"
-            disabled={!postTitle.trim() || !postDescription.trim() || createPostMutation.isPending}
             isLoading={createPostMutation.isPending}
-            className="w-full shadow-[0_0_16px_rgba(229,32,47,0.35)]"
+            disabled={!postTitle.trim() || !postDesc.trim()}
+            className="w-full shadow-[0_0_16px_rgba(255,59,71,0.35)]"
           >
-            Publish Project &amp; Open Squad
+            Create Squad & Workspace
           </Button>
         </form>
       </SheetModal>
 
-      {/* 3. Request to Join Sheet Modal */}
+      {/* 3. Request to Join Modal */}
       <SheetModal
         isOpen={Boolean(requestTargetPost)}
         onClose={() => setRequestTargetPost(null)}
         title="Request to Join Squad"
+        description={requestTargetPost ? `Apply for "${requestTargetPost.title}"` : ''}
       >
-        <div className="space-y-4 text-left font-sans">
-          <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2 text-xs">
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2 text-xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Avatar name={myProfile?.displayName || 'Student'} size="xs" />
@@ -667,80 +757,157 @@ export function CollabPage() {
             </span>
           </div>
 
-          <FormField label="Note to Host" optional helperText="Share relevant experience or what part you want to build (max 200 chars).">
+          <FormField label="Note to Host" optional helperText="Share what part you want to build or your relevant skills (max 200 chars).">
             <Textarea
               rows={3}
-              placeholder="e.g. I have experience with ROS and would love to handle drone telemetry."
+              placeholder="e.g. I have experience with ROS telemetry and would love to build the ground station."
               value={requestNote}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setRequestNote(e.target.value)}
+              onChange={(e) => setRequestNote(e.target.value)}
               maxLength={200}
             />
           </FormField>
 
           <Button
+            type="button"
             variant="primary"
             size="lg"
             onClick={() => sendRequestMutation.mutate()}
             isLoading={sendRequestMutation.isPending}
-            className="w-full shadow-[0_0_16px_rgba(229,32,47,0.35)]"
+            className="w-full shadow-[0_0_16px_rgba(255,59,71,0.35)] cursor-pointer"
           >
             Send Join Request
           </Button>
         </div>
       </SheetModal>
 
-      {/* 4. Host Requests Management Sheet Modal */}
+      {/* 4. Host Manage Incoming Requests Modal */}
       <SheetModal
         isOpen={Boolean(activeRequestsPostId)}
         onClose={() => setActiveRequestsPostId(null)}
-        title="Incoming Squad Requests"
+        title="Incoming Join Requests"
+        description="Accept or decline applications for your project squad."
       >
-        <div className="space-y-3 text-left font-sans">
-          {requestsData?.requests && requestsData.requests.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#8E8E9A]">
-              No pending join requests for this project.
-            </div>
+        <div className="space-y-3">
+          {isLoadingRequests ? (
+            <p className="text-xs text-[#8E8E9A] text-center py-6">Loading requests...</p>
+          ) : (requestsData?.requests || []).length === 0 ? (
+            <p className="text-xs text-[#8E8E9A] text-center py-6">No pending join requests.</p>
           ) : (
-            requestsData?.requests?.map((req) => (
+            (requestsData?.requests || []).map((req) => (
               <div
                 key={req.id}
-                className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3"
+                className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5 text-left text-xs"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
                     <Avatar name={req.requesterProfile.displayName} size="sm" />
                     <div>
-                      <span className="text-xs font-bold text-white block">
+                      <span className="font-bold text-white block">
                         {req.requesterProfile.displayName}
                       </span>
-                      <span className="text-[11px] text-[#8E8E9A] block">
+                      <span className="text-[10px] text-[#8E8E9A]">
                         Sem {req.requesterProfile.semester} &bull; {req.requesterProfile.branch}
                       </span>
                     </div>
                   </div>
 
-                  <span className="text-[10px] font-mono text-[#8E8E9A]">
-                    {new Date(req.createdAt).toLocaleDateString()}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => acceptRequestMutation.mutate(req.id)}
+                      isLoading={acceptRequestMutation.isPending}
+                      className="cursor-pointer"
+                    >
+                      Accept
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => declineRequestMutation.mutate(req.id)}
+                      isLoading={declineRequestMutation.isPending}
+                      className="cursor-pointer text-[#FF5A66] hover:text-white"
+                    >
+                      Decline
+                    </Button>
+                  </div>
                 </div>
 
+                {req.requesterProfile.skills?.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {req.requesterProfile.skills.map((s) => (
+                      <span key={s} className="px-1.5 py-0.5 rounded bg-white/5 text-[10px] font-mono text-white/80">
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {req.note && (
-                  <p className="text-xs text-[#ECECF1] bg-black/40 p-2.5 rounded-xl border border-white/5 italic">
+                  <p className="text-xs text-[#ECECF1] italic bg-black/20 p-2 rounded-lg">
                     "{req.note}"
                   </p>
                 )}
+              </div>
+            ))
+          )}
+        </div>
+      </SheetModal>
 
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-white/5">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    leftIcon={<Check className="w-3.5 h-3.5" />}
-                    onClick={() => acceptRequestMutation.mutate(req.id)}
-                    className="text-xs"
-                  >
-                    Accept
-                  </Button>
+      {/* 5. Host Manage Squad Members Modal */}
+      <SheetModal
+        isOpen={Boolean(activeManagePost)}
+        onClose={() => setActiveManagePost(null)}
+        title={activeManagePost ? `Squad Members (${activeManagePost.spotsTaken}/${activeManagePost.spotsTotal})` : 'Squad Members'}
+        description="View team members in your private squad and manage workspace access."
+      >
+        <div className="space-y-3">
+          {isLoadingMembers ? (
+            <p className="text-xs text-[#8E8E9A] text-center py-6">Loading squad...</p>
+          ) : (membersData?.members || []).length === 0 ? (
+            <p className="text-xs text-[#8E8E9A] text-center py-6">No squad members yet.</p>
+          ) : (
+            (membersData?.members || []).map((m) => (
+              <div
+                key={m.profileId}
+                className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3 text-left text-xs"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Avatar name={m.displayName} size="sm" />
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold text-white block">{m.displayName}</span>
+                      {m.isCreator ? (
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#FF3B47]/20 border border-[#FF3B47]/40 text-[#FF5A66] font-bold">
+                          HOST
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#30D158]/20 border border-[#30D158]/40 text-[#30D158]">
+                          MEMBER
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-[#8E8E9A]">
+                      Sem {m.semester} &bull; {m.branch}
+                    </span>
+                  </div>
                 </div>
+
+                {!m.isCreator && activeManagePost?.isCreator && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      activeManagePost &&
+                      kickMemberMutation.mutate({ postId: activeManagePost.id, profileId: m.profileId })
+                    }
+                    isLoading={kickMemberMutation.isPending}
+                    leftIcon={<UserMinus className="w-3.5 h-3.5 text-[#FF5A66]" />}
+                    className="text-[#FF5A66] hover:bg-[#FF3B47]/10 cursor-pointer text-xs"
+                  >
+                    Remove
+                  </Button>
+                )}
               </div>
             ))
           )}

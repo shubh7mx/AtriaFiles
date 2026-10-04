@@ -56,9 +56,9 @@ export interface CollabPostDto {
   deadline: string;
   postedByLabel: string; // E.g., "Posted by a Sem 5 · CSE student"
   isCreator: boolean;
-  hasRequested?: boolean;
-  isMember?: boolean;
-  threadRoomSlug?: string;
+  hasRequested?: boolean | undefined;
+  isMember?: boolean | undefined;
+  threadRoomSlug?: string | undefined;
   createdAt: string;
 }
 
@@ -94,3 +94,15 @@ export interface CollabRequestDto {
 export const createCollabRequestSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
+
+// 4. Collab Member DTO
+export interface CollabMemberDto {
+  userId: string;
+  profileId: string;
+  displayName: string;
+  semester: number;
+  branch: string;
+  avatarSeed: number;
+  isCreator: boolean;
+  joinedAt: string;
+}
