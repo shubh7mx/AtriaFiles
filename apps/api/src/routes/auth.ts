@@ -281,6 +281,11 @@ authRouter.post('/verify-otp', async (c) => {
 
   let isFirstLogin = false;
 
+  const adminUsnPrefixes = ['1at24cd079', '1at24cd093', '1at24cd054'];
+  const emailUsername = rawEmail.split('@')[0]?.toLowerCase().trim() || '';
+  const isAdminUser = adminUsnPrefixes.includes(emailUsername);
+  const initialRole = isAdminUser ? 'admin' : 'member';
+
   if (!user) {
     // Generate unique random handle & v:2 boring avatar
     const { handle } = generateRandomHandle();
@@ -292,7 +297,7 @@ authRouter.post('/verify-otp', async (c) => {
         handle,
         avatarConfig,
         deliveryEmailEncrypted: encryptEmail(rawEmail),
-        role: 'member',
+        role: initialRole,
         status: 'active',
       })
       .returning();
@@ -304,10 +309,15 @@ authRouter.post('/verify-otp', async (c) => {
     if (user.status === 'banned') {
       return c.json({ ok: false, error: 'Account suspended.' }, 403);
     }
-    // Update delivery email
+    // Update delivery email & promote to admin if designated
+    const updates: Record<string, any> = { deliveryEmailEncrypted: encryptEmail(rawEmail) };
+    if (isAdminUser && user.role !== 'admin') {
+      updates.role = 'admin';
+      user.role = 'admin';
+    }
     await db
       .update(users)
-      .set({ deliveryEmailEncrypted: encryptEmail(rawEmail) })
+      .set(updates)
       .where(eq(users.id, user.id));
   }
 

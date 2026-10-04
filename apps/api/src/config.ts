@@ -22,7 +22,7 @@ const envSchema = z
     WEB_ORIGIN: z.string().default('http://localhost:5173'),
     ALLOWED_ORIGINS: z
       .string()
-      .default('http://localhost:5173,http://localhost:3000,https://atriafiles.social,https://beta.atriafiles.social')
+      .default('http://localhost:5173,http://localhost:3000,https://atriafiles.social,https://www.atriafiles.social,https://beta.atriafiles.social')
       .transform((str) =>
         str
           .split(',')
@@ -31,7 +31,7 @@ const envSchema = z
       ),
     ALLOWED_HOSTS: z
       .string()
-      .default('localhost,127.0.0.1,atriafiles.social,beta.atriafiles.social')
+      .default('localhost,127.0.0.1,atriafiles.social,www.atriafiles.social,beta.atriafiles.social')
       .transform((str) =>
         str
           .split(',')
