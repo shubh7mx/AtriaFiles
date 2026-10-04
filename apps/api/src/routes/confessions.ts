@@ -1,12 +1,10 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import { eq, and, desc, sql, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   confessions,
   confessionVotes,
   comments,
-  commentVotes,
 } from '../db/schema/index.js';
 import {
   submitConfessionSchema,
@@ -15,11 +13,13 @@ import {
   type ConfessionDto,
   type CommentDto,
 } from '@atrifiles/shared';
-import { requireAuth, requireRole, type AppEnv } from '../middlewares/auth.js';
+import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { moderateText } from '../lib/hub.js';
 
 export const confessionsRouter = new Hono<AppEnv>();
 export const userConfessionsRouter = new Hono<AppEnv>();
+export const reactionsRouter = new Hono<AppEnv>();
+export const modRouter = new Hono<AppEnv>();
 
 confessionsRouter.use('*', requireAuth);
 
@@ -55,7 +55,7 @@ confessionsRouter.get('/', async (c) => {
 
   // Fetch user's active votes
   const confessionIds = rows.map((r) => r.id);
-  let userVoteMap = new Map<string, number>();
+  const userVoteMap = new Map<string, number>();
 
   if (confessionIds.length > 0) {
     const userVotes = await db
@@ -268,7 +268,6 @@ confessionsRouter.post('/:id/vote', async (c) => {
  */
 confessionsRouter.get('/:id/comments', async (c) => {
   const confessionId = c.req.param('id');
-  const user = c.get('user')!;
 
   const [confession] = await db
     .select()
