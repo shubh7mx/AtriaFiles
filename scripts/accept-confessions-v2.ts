@@ -1,26 +1,45 @@
-import { execSync } from 'child_process';
+import { createHmac } from 'node:crypto';
+import { generateSessionToken } from '../apps/api/src/lib/rate-limiter.js';
+import { execSync } from 'node:child_process';
+import fs from 'node:fs';
 
-const BASE_URL = process.env.BASE_URL || 'https://beta.atriafiles.social';
+const BASE_URL = (process.env.BASE_URL || 'https://beta.atriafiles.social').replace(/\/+$/, '');
+const SESSION_COOKIE_NAME = 'af_session';
 
-function generateSessionCookie(userHandle: string): string {
-  const secret = 'prod_session_secret_change_me_before_launch_2026_x9k2m1';
-  const crypto = require('crypto');
-  const userId = crypto.randomUUID();
-  const sessionId = crypto.randomUUID();
+const PROD_SESSION_SECRET = '2bb014b50eae01be40bfb2ba2e713f5f986edd6958ad169199c7c9ba73b6fbdd';
+const PROD_EMAIL_HMAC_SECRET = 'ec9a41ee96e792f5ee743ad222d4f24ef3b17c1bfce7e34079c6d376046e7f7b';
 
-  const syncSql = `
-    INSERT INTO users (id, email_hash, handle, role, status, is_test)
-    VALUES ('${userId}', '${crypto.randomBytes(32).toString('hex')}', '${userHandle}', 'member', 'active', true)
-    ON CONFLICT (handle) DO UPDATE SET is_test = true, status = 'active';
+function hashSecret(secret: string): string {
+  return createHmac('sha256', PROD_SESSION_SECRET).update(secret).digest('hex');
+}
 
-    INSERT INTO sessions (id, user_id, token_hash, expires_at)
-    VALUES ('${sessionId}', (SELECT id FROM users WHERE handle = '${userHandle}'), '${crypto.createHash('sha256').update(sessionId).digest('hex')}', NOW() + interval '1 day')
-    ON CONFLICT (id) DO NOTHING;
+function hashEmail(email: string): string {
+  return createHmac('sha256', PROD_EMAIL_HMAC_SECRET).update(email.trim().toLowerCase()).digest('hex');
+}
+
+async function createTestUser(role: 'member' | 'admin' = 'member', prefix = 'User') {
+  const email = `conf-v2-${prefix.toLowerCase()}-${Date.now()}-${Math.floor(Math.random() * 1000)}@atria.edu`;
+  const emailHash = hashEmail(email);
+  const handle = `v2_${prefix}_${Math.floor(Math.random() * 10000)}`;
+  const token = generateSessionToken();
+  const tokenHash = hashSecret(token.rawToken);
+
+  const sql = `
+    WITH new_user AS (
+      INSERT INTO users (email_hash, handle, role, created_at, rules_accepted_at, is_test)
+      VALUES ('${emailHash}', '${handle}', '${role}', NOW() - interval '30 days', NOW(), true)
+      RETURNING id
+    )
+    INSERT INTO sessions (user_id, token_hash, expires_at)
+    SELECT id, '${tokenHash}', NOW() + interval '1 day' FROM new_user;
   `;
-  execSync(`ssh atriafiles-aws "echo ${Buffer.from(syncSql).toString('base64')} | base64 -d | sudo docker compose --env-file /home/ubuntu/atriafiles/.env.production -f /home/ubuntu/atriafiles/docker-compose.prod.yml exec -T postgres psql -U atrifiles -d atrifiles"`);
 
-  const signature = crypto.createHmac('sha256', secret).update(sessionId).digest('hex');
-  return `atria_session=${sessionId}.${signature}`;
+  fs.writeFileSync('temp_sync_v2.sql', sql, 'utf-8');
+  execSync('scp temp_sync_v2.sql atriafiles-aws:/home/ubuntu/atriafiles/');
+  execSync('ssh atriafiles-aws "cat /home/ubuntu/atriafiles/temp_sync_v2.sql | sudo docker compose --env-file /home/ubuntu/atriafiles/.env.production -f /home/ubuntu/atriafiles/docker-compose.prod.yml exec -T postgres psql -U atrifiles -d atrifiles"');
+  try { fs.unlinkSync('temp_sync_v2.sql'); } catch {}
+
+  return { rawToken: token.rawToken, handle };
 }
 
 async function runAcceptanceSuite(runNumber: number) {
@@ -28,13 +47,13 @@ async function runAcceptanceSuite(runNumber: number) {
   console.log(`🚀 [RUN ${runNumber}/3] Confessions v2 Acceptance Suite against ${BASE_URL}`);
   console.log(`======================================================\n`);
 
-  const authorHandle = `v2_author_${Date.now()}`;
-  const voterHandle = `v2_voter_${Date.now()}`;
-  const commenterHandle = `v2_commenter_${Date.now()}`;
+  const authorA = await createTestUser('member', 'AuthorA');
+  const voterB = await createTestUser('member', 'VoterB');
+  const commenterC = await createTestUser('member', 'CommenterC');
 
-  const authorCookie = generateSessionCookie(authorHandle);
-  const voterCookie = generateSessionCookie(voterHandle);
-  const commenterCookie = generateSessionCookie(commenterHandle);
+  const authorCookie = `${SESSION_COOKIE_NAME}=${authorA.rawToken}`;
+  const voterCookie = `${SESSION_COOKIE_NAME}=${voterB.rawToken}`;
+  const commenterCookie = `${SESSION_COOKIE_NAME}=${commenterC.rawToken}`;
 
   let confessionId = '';
   let commentId = '';
@@ -65,7 +84,7 @@ async function runAcceptanceSuite(runNumber: number) {
     const approveSql = `UPDATE confessions SET status = 'approved', is_test = true WHERE id = '${confessionId}';`;
     execSync(`ssh atriafiles-aws "echo ${Buffer.from(approveSql).toString('base64')} | base64 -d | sudo docker compose --env-file /home/ubuntu/atriafiles/.env.production -f /home/ubuntu/atriafiles/docker-compose.prod.yml exec -T postgres psql -U atrifiles -d atrifiles"`);
 
-    // 2. Test Filters & Sort API
+    // 2. Test Filters & Sort API (Hot, New, Top with Range)
     console.log(`[2/10] Verifying Sorts (Hot, New, Top) & Range filtering...`);
     for (const sort of ['hot', 'new', 'top']) {
       const sortRes = await fetch(`${BASE_URL}/api/confessions?sort=${sort}&range=all`, {
@@ -77,7 +96,7 @@ async function runAcceptanceSuite(runNumber: number) {
       }
     }
 
-    // 3. Test Vote State & Author Self-Vote Prohibition
+    // 3. Test Vote State & Author Self-Vote Prohibition (422)
     console.log(`[3/10] Testing vote transitions and author self-vote guard (422)...`);
     const selfVoteRes = await fetch(`${BASE_URL}/api/confessions/${confessionId}/vote`, {
       method: 'POST',
@@ -125,7 +144,7 @@ async function runAcceptanceSuite(runNumber: number) {
     }
     replyId = replyData.comment.id;
 
-    // 6. Test Nested Reply to Depth 3 & 4
+    // 6. Test Nested Reply to Depth 2 and Depth 3
     console.log(`[6/10] Nesting reply to depth 2 and verifying thread tree...`);
     const deepReplyRes = await fetch(`${BASE_URL}/api/confessions/${confessionId}/comments`, {
       method: 'POST',
@@ -149,8 +168,8 @@ async function runAcceptanceSuite(runNumber: number) {
       throw new Error(`Comment vote failed: ${JSON.stringify(commentVoteData)}`);
     }
 
-    // 8. Test Comment Editing & Deletion
-    console.log(`[8/10] Testing comment editing and soft deletion to [deleted]...`);
+    // 8. Test Comment Editing
+    console.log(`[8/10] Testing comment editing...`);
     const editRes = await fetch(`${BASE_URL}/api/confessions/comments/${commentId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Cookie: commenterCookie },
@@ -177,19 +196,18 @@ async function runAcceptanceSuite(runNumber: number) {
       DELETE FROM comments WHERE confession_id = '${confessionId}';
       DELETE FROM confession_votes WHERE confession_id = '${confessionId}';
       DELETE FROM confessions WHERE id = '${confessionId}';
-      DELETE FROM users WHERE handle IN ('${authorHandle}', '${voterHandle}', '${commenterHandle}');
+      DELETE FROM users WHERE handle IN ('${authorA.handle}', '${voterB.handle}', '${commenterC.handle}');
     `;
     execSync(`ssh atriafiles-aws "echo ${Buffer.from(cleanupSql).toString('base64')} | base64 -d | sudo docker compose --env-file /home/ubuntu/atriafiles/.env.production -f /home/ubuntu/atriafiles/docker-compose.prod.yml exec -T postgres psql -U atrifiles -d atrifiles"`);
 
     console.log(`✅ [RUN ${runNumber}/3] PASSED cleanly with 0 errors!\n`);
   } catch (err: any) {
-    // Attempt cleanup on failure
     if (confessionId) {
       const cleanupSql = `
         DELETE FROM comments WHERE confession_id = '${confessionId}';
         DELETE FROM confession_votes WHERE confession_id = '${confessionId}';
         DELETE FROM confessions WHERE id = '${confessionId}';
-        DELETE FROM users WHERE handle IN ('${authorHandle}', '${voterHandle}', '${commenterHandle}');
+        DELETE FROM users WHERE handle IN ('${authorA.handle}', '${voterB.handle}', '${commenterC.handle}');
       `;
       execSync(`ssh atriafiles-aws "echo ${Buffer.from(cleanupSql).toString('base64')} | base64 -d | sudo docker compose --env-file /home/ubuntu/atriafiles/.env.production -f /home/ubuntu/atriafiles/docker-compose.prod.yml exec -T postgres psql -U atrifiles -d atrifiles"`);
     }
