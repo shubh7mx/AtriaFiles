@@ -248,6 +248,17 @@ export function App() {
                   />
 
                   <Route
+                    path="/messages/:threadId"
+                    element={
+                      <ProtectedRoute>
+                        <AppShell>
+                          <DmPage />
+                        </AppShell>
+                      </ProtectedRoute>
+                    }
+                  />
+
+                  <Route
                     path="/dm"
                     element={<Navigate to="/messages" replace />}
                   />

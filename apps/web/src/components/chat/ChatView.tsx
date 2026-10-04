@@ -25,6 +25,7 @@ import {
   SheetModal,
   Button,
   Badge,
+  Avatar,
 } from '../ui';
 import { ReportSheet } from '../ui/ReportSheet';
 import { GifPicker } from './GifPicker';
@@ -44,12 +45,25 @@ import {
 
 export interface ChatViewProps {
   roomSlug?: string;
+  title?: string;
+  subtitle?: string;
+  avatar?: string;
+  badge?: string;
+  onBack?: () => void;
   onOpenInfo?: () => void;
+  headerActions?: React.ReactNode;
+  placeholder?: string;
 }
 
 export const ChatView: React.FC<ChatViewProps> = ({
   roomSlug = 'general',
+  title,
+  avatar,
+  badge,
+  onBack,
   onOpenInfo,
+  headerActions,
+  placeholder,
 }) => {
   const currentSlug = roomSlug;
   const navigate = useNavigate();
@@ -109,7 +123,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
     staleTime: 60_000,
   });
 
-  const roomDisplayName = roomInfo?.name || 'General Lounge';
+  const effectiveTitle = title || roomInfo?.name || 'General Lounge';
+  const effectiveBadge = badge || roomInfo?.category || 'CAMPUS';
 
   // WebSocket Hook
   const {
@@ -260,73 +275,93 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* 1. Chat Header */}
       <header className="h-14 px-3 sm:px-4 border-b border-white/10 bg-[#0D0D14]/90 backdrop-blur-xl flex items-center justify-between z-20 shrink-0 select-none">
         <div className="flex items-center gap-2 sm:gap-3 overflow-hidden">
-          {/* Mobile Back / Hamburger */}
-          <button
-            type="button"
-            aria-label="Back to rooms"
-            onClick={() => navigate('/rooms')}
-            className="md:hidden p-2 -ml-1 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Open navigation menu"
-            onClick={() => setIsDrawerOpen(true)}
-            className="md:hidden p-2 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          {/* Room Title & Badge */}
-          <div className="flex items-center gap-2 truncate">
-            <span className="text-base font-bold text-white tracking-tight truncate font-sans">
-              {roomDisplayName}
-            </span>
-            <Badge variant="neutral" className="text-[10px] hidden sm:inline-flex uppercase font-mono">
-              {roomInfo?.category || 'CAMPUS'}
-            </Badge>
-          </div>
-        </div>
-
-        {/* Room Header Actions */}
-        <div className="flex items-center gap-1.5">
-          {/* Live Voice Channel Button */}
-          {isInCall && activeChannelSlug === currentSlug ? (
+          {/* Back Button (custom onBack or Mobile Back to Rooms) */}
+          {onBack ? (
             <button
               type="button"
-              onClick={() => setFullModalOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-[#30D158]/20 border border-[#30D158]/40 text-[#30D158] flex items-center gap-1.5 text-xs font-semibold cursor-pointer animate-pulse"
+              aria-label="Go back"
+              onClick={onBack}
+              className="p-2 -ml-1 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
             >
-              <Radio className="w-3.5 h-3.5" />
-              <span>In Voice</span>
+              <ArrowLeft className="w-5 h-5" />
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => joinChannel(currentSlug, roomDisplayName)}
-              className="px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 hover:border-[#FF3B47]/40 text-[#8E8E9A] hover:text-white flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+              aria-label="Back to rooms"
+              onClick={() => navigate('/rooms')}
+              className="md:hidden p-2 -ml-1 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
             >
-              <Mic className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Voice</span>
+              <ArrowLeft className="w-5 h-5" />
             </button>
           )}
 
-          <button
-            type="button"
-            aria-label="Channel Details"
-            onClick={() => {
-              if (onOpenInfo) {
-                onOpenInfo();
-              } else {
-                setIsInfoSheetOpen(true);
-              }
-            }}
-            className="p-2 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
-          >
-            <Info className="w-4 h-4" />
-          </button>
+          {!onBack && (
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              onClick={() => setIsDrawerOpen(true)}
+              className="md:hidden p-2 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
+          {/* Room / DM Title, Avatar & Badge */}
+          <div className="flex items-center gap-2.5 truncate">
+            {avatar && <Avatar name={avatar} size="xs" />}
+            <span className="text-base font-bold text-white tracking-tight truncate font-sans">
+              {effectiveTitle}
+            </span>
+            <Badge variant="neutral" className="text-[10px] hidden sm:inline-flex uppercase font-mono">
+              {effectiveBadge}
+            </Badge>
+          </div>
+        </div>
+
+        {/* Room / DM Header Actions */}
+        <div className="flex items-center gap-1.5">
+          {headerActions ? (
+            headerActions
+          ) : (
+            <>
+              {/* Live Voice Channel Button */}
+              {isInCall && activeChannelSlug === currentSlug ? (
+                <button
+                  type="button"
+                  onClick={() => setFullModalOpen(true)}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#30D158]/20 border border-[#30D158]/40 text-[#30D158] flex items-center gap-1.5 text-xs font-semibold cursor-pointer animate-pulse"
+                >
+                  <Radio className="w-3.5 h-3.5" />
+                  <span>In Voice</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => joinChannel(currentSlug, effectiveTitle)}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 hover:border-[#FF3B47]/40 text-[#8E8E9A] hover:text-white flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Voice</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                aria-label="Channel Details"
+                onClick={() => {
+                  if (onOpenInfo) {
+                    onOpenInfo();
+                  } else {
+                    setIsInfoSheetOpen(true);
+                  }
+                }}
+                className="p-2 text-[#8E8E9A] hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+              >
+                <Info className="w-4 h-4" />
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -343,7 +378,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
             <p className="text-sm font-semibold text-white">No messages yet</p>
             <p className="text-xs text-[#8E8E9A] max-w-xs mt-1">
-              Be the first operative to break the silence in {roomDisplayName}!
+              Be the first operative to break the silence in {effectiveTitle}!
             </p>
           </div>
         ) : (
@@ -469,7 +504,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             onChange={handleInputChange}
             onBlur={() => emitTypingStop()}
             onKeyDown={handleKeyDown}
-            placeholder={`Message ${roomDisplayName}...`}
+            placeholder={placeholder || `Message ${effectiveTitle}...`}
             maxLength={1000}
             className="flex-1 bg-transparent border-0 ring-0 outline-none text-xs sm:text-sm text-white placeholder-[#8E8E9A] resize-none max-h-28 min-h-6 py-1 font-sans select-text"
           />
@@ -612,7 +647,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       <SheetModal
         isOpen={isInfoSheetOpen}
         onClose={() => setIsInfoSheetOpen(false)}
-        title={roomDisplayName}
+        title={effectiveTitle}
       >
         <div className="space-y-4 text-left font-sans">
           <div>

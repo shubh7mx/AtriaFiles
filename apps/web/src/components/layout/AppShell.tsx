@@ -30,7 +30,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   // Full-bleed workspace pages (Rooms chat, Messages) fill 100% of the content column
   const isWorkspace =
     location.pathname.startsWith('/rooms/') ||
-    location.pathname.startsWith('/messages/') ||
+    location.pathname.startsWith('/messages') ||
     location.pathname.startsWith('/r/');
 
   // Global Quick Switcher Shortcut (Cmd+K / Ctrl+K)

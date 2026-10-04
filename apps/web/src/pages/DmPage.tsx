@@ -1,8 +1,8 @@
 import { useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   MessageSquare,
-  ArrowLeft,
   Users,
   Phone,
   UserX,
@@ -31,6 +31,8 @@ import { ChatView } from '../components/chat/ChatView';
 
 export function DmPage() {
   const toast = useToast();
+  const navigate = useNavigate();
+  const { threadId } = useParams<{ threadId?: string }>();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
 
@@ -81,7 +83,7 @@ export function DmPage() {
       toast.success('Pair Request Accepted', 'Private 1-on-1 thread unlocked.');
       queryClient.invalidateQueries({ queryKey: ['pairs'] });
       if (data.threadId) {
-        setActiveRoomSlug(data.threadId);
+        navigate(`/messages/${data.threadId}`);
       }
     },
     onError: (err: Error) => {
@@ -126,6 +128,7 @@ export function DmPage() {
       toast.danger('User Blocked', 'User has been blocked and unpaired.');
       queryClient.invalidateQueries({ queryKey: ['pairs'] });
       setActiveRoomSlug(null);
+      navigate('/messages');
     },
     onError: (err: Error) => {
       toast.danger('Action Failed', err.message);
@@ -135,62 +138,61 @@ export function DmPage() {
   const incomingRequests = requestsData?.incoming || [];
   const activePairs = pairsData?.pairs || [];
 
+  const currentSlug = threadId || activeRoomSlug;
+  const currentPair = currentSlug ? activePairs.find((p) => p.threadId === currentSlug) : null;
+  const displayOtherHandle = currentPair?.pairedUserHandle || activeOtherHandle;
+
   // Active Chat Screen
-  if (activeRoomSlug) {
+  if (currentSlug) {
     return (
       <div className="w-full h-full flex flex-col bg-[#07070A] overflow-hidden">
-        <header className="h-14 border-b border-white/10 px-4 flex items-center justify-between bg-[#121218] shrink-0">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<ArrowLeft className="w-4 h-4" />}
-              onClick={() => setActiveRoomSlug(null)}
-            >
-              Back
-            </Button>
-            <div className="flex items-center gap-2">
-              <Avatar name={activeOtherHandle || 'Student'} size="xs" />
-              <span className="text-sm font-bold text-white font-sans">
-                @{activeOtherHandle || 'Pair Thread'}
-              </span>
+        <ChatView
+          roomSlug={currentSlug}
+          title={displayOtherHandle ? `@${displayOtherHandle}` : 'Private Pair Thread'}
+          avatar={displayOtherHandle || undefined}
+          badge="PAIR"
+          placeholder={displayOtherHandle ? `Message @${displayOtherHandle}...` : 'Message pair...'}
+          onBack={() => {
+            setActiveRoomSlug(null);
+            navigate('/messages');
+          }}
+          headerActions={
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <ComingSoon featureId="dm_voice_calls">
+                <button
+                  type="button"
+                  disabled
+                  className="p-2 rounded-xl border border-white/10 bg-white/[0.02] text-[#8E8E9A] cursor-not-allowed transition-colors"
+                  aria-label="Voice Calling"
+                >
+                  <Phone className="w-4 h-4" />
+                </button>
+              </ComingSoon>
+
+              {displayOtherHandle && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<UserX className="w-4 h-4 text-[#FF5A66]" />}
+                  onClick={() => {
+                    if (window.confirm(`Block @${displayOtherHandle}? They will not be able to pair or message you.`)) {
+                      blockMutation.mutate(displayOtherHandle);
+                    }
+                  }}
+                >
+                  Block
+                </Button>
+              )}
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <ComingSoon featureId="dm_voice_calls">
-              <button
-                type="button"
-                disabled
-                className="p-2 rounded-xl border border-white/10 bg-white/[0.02] text-[#8E8E9A] cursor-not-allowed"
-              >
-                <Phone className="w-4 h-4" />
-              </button>
-            </ComingSoon>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<UserX className="w-4 h-4 text-[#FF5A66]" />}
-              onClick={() => {
-                if (window.confirm(`Block @${activeOtherHandle}? They will not be able to pair or message you.`)) {
-                  blockMutation.mutate(activeOtherHandle);
-                }
-              }}
-            >
-              Block
-            </Button>
-          </div>
-        </header>
-
-        <div className="flex-1 overflow-hidden">
-          <ChatView roomSlug={activeRoomSlug} />
-        </div>
+          }
+        />
       </div>
     );
   }
 
   return (
+    <div className="w-full h-full overflow-y-auto px-4 md:px-6 lg:px-8 py-6 select-text custom-thin-scrollbar">
+      <div className="w-full max-w-[960px] mx-auto min-h-0 pb-20">
     <PageTransition>
       <Page maxWidth="960" className="relative z-10">
         <Stack gap={28}>
@@ -242,6 +244,7 @@ export function DmPage() {
                       onClick={() => {
                         setActiveRoomSlug(pair.threadId);
                         setActiveOtherHandle(pair.pairedUserHandle);
+                        navigate(`/messages/${pair.threadId}`);
                       }}
                       className="p-4 flex items-center justify-between gap-4 cursor-pointer text-left"
                     >
@@ -357,6 +360,7 @@ export function DmPage() {
                       onClick={() => {
                         setActiveRoomSlug(pair.threadId);
                         setActiveOtherHandle(pair.pairedUserHandle);
+                        navigate(`/messages/${pair.threadId}`);
                       }}
                       className="text-xs"
                     >
@@ -370,5 +374,7 @@ export function DmPage() {
         </Stack>
       </Page>
     </PageTransition>
+      </div>
+    </div>
   );
 }
