@@ -57,12 +57,17 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   { method: 'POST', path: '/api/room-requests', description: 'Submit room request', authRequired: true },
 
   // Confessions
+  { method: 'GET', path: '/api/home/hot', description: 'Get top hot trending confession', authRequired: false },
   { method: 'GET', path: '/api/confessions', description: 'Get public approved confessions stream', authRequired: true },
   { method: 'POST', path: '/api/confessions', description: 'Submit confession with anti-correlation delay', authRequired: true },
   { method: 'POST', path: '/api/confessions/:id/vote', description: 'Upvote or downvote confession', authRequired: true },
   { method: 'DELETE', path: '/api/confessions/:id', description: 'Author retraction of confession', authRequired: true },
   { method: 'GET', path: '/api/confessions/:id/comments', description: 'Get anonymous comments on confession', authRequired: true },
   { method: 'POST', path: '/api/confessions/:id/comments', description: 'Post comment with stable alias', authRequired: true },
+  { method: 'GET', path: '/api/confessions/comments/:id/replies', description: 'Get child replies for comment', authRequired: true },
+  { method: 'POST', path: '/api/confessions/comments/:id/vote', description: 'Vote on comment', authRequired: true },
+  { method: 'PATCH', path: '/api/confessions/comments/:id', description: 'Edit comment', authRequired: true },
+  { method: 'DELETE', path: '/api/confessions/comments/:id', description: 'Delete comment', authRequired: true },
 
   // Project Collab
   { method: 'GET', path: '/api/collab/profile', description: 'Get separate collab profile', authRequired: true },
