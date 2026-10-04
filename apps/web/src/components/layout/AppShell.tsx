@@ -1,47 +1,50 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, Link, NavLink } from 'react-router-dom';
+import { useLocation, Link, useNavigate } from 'react-router-dom';
 import {
+  Bell,
+  Menu,
   Flame,
   Users,
-  Bell,
-  MessageSquare,
 } from 'lucide-react';
-import { Avatar } from '../ui/Avatar';
+import { SheetModal } from '../ui/SheetModal';
+import { QuickSwitcherModal } from '../navigation/QuickSwitcherModal';
 import { NotificationDropdown } from '../notifications/NotificationDropdown';
 import { PrivacyShield } from './PrivacyShield';
 import { MobileFloatingNav } from './MobileFloatingNav';
 import { SmartPwaInstallPrompt } from './SmartPwaInstallPrompt';
-import { useAuth } from '../../lib/auth';
+import { NavigationContent } from '../../navigation/NavigationContent';
 
 export interface AppShellProps {
   children: React.ReactNode;
 }
 
-function Icon({
-  icon: IconComponent,
-  size = 18,
-  strokeWidth = 2,
-  className = '',
-}: {
-  icon: any;
-  size?: number;
-  strokeWidth?: number;
-  className?: string;
-}) {
-  return <IconComponent size={size} strokeWidth={strokeWidth} className={className} />;
-}
-
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
-  const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
+  const [isQuickSwitcherOpen, setIsQuickSwitcherOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [isChoiceSheetOpen, setIsChoiceSheetOpen] = useState(false);
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
-  // Full-bleed workspace pages (Rooms, Messages) fill 100% of the content column
+  // Full-bleed workspace pages (Rooms chat, Messages) fill 100% of the content column
   const isWorkspace =
     location.pathname.startsWith('/rooms/') ||
     location.pathname.startsWith('/messages/') ||
     location.pathname.startsWith('/r/');
+
+  // Global Quick Switcher Shortcut (Cmd+K / Ctrl+K)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setIsQuickSwitcherOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Visual Viewport resize listener for mobile keyboard handling
   useEffect(() => {
@@ -62,178 +65,64 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     };
   }, []);
 
-  const currentUser = user || {
-    handle: 'GuestStudent',
-    role: 'member' as const,
-  };
-
   return (
-    <div className="flex flex-col h-full h-[100dvh] w-full overflow-hidden bg-[#07070A] text-[#ECECF1]">
-      <div className="flex flex-1 w-full h-full min-h-0 overflow-hidden">
-        {/* 1. Desktop Mini Navigation Rail (768px - 1279px) */}
-        <aside className="hidden md:flex xl:hidden flex-col justify-between w-16 shrink-0 border-r border-white/10 py-4 px-2 h-full bg-[#07070A] z-20 select-none min-h-0">
-          <div className="flex flex-col items-center gap-4">
-            <Link to="/home" title="AtriaFiles" aria-label="Home">
+    <div className="flex flex-col h-full h-[100dvh] w-full overflow-hidden bg-[#07070A] text-[#ECECF1] font-sans">
+      {/* Mobile Top Bar on Top-Level Pages */}
+      {!isWorkspace && (
+        <header className="md:hidden h-14 border-b border-white/10 px-4 flex items-center justify-between bg-[#121218]/95 backdrop-blur-xl shrink-0 z-30 select-none">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Open Navigation Drawer"
+              onClick={() => setIsMobileDrawerOpen(true)}
+              className="p-1.5 rounded-xl text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            <Link to="/home" className="flex items-center gap-2">
               <img
                 src="/logo.svg"
                 alt="AtriaFiles Logo"
-                className="w-8 h-8 object-contain drop-shadow-[0_0_8px_rgba(229,32,47,0.4)] hover:scale-105 transition-transform"
+                className="w-7 h-7 object-contain drop-shadow-[0_0_8px_rgba(229,32,47,0.4)]"
               />
+              <span className="font-bold text-base text-white tracking-tight">AtriaFiles</span>
             </Link>
-
-            <div className="w-8 h-[1px] bg-white/10 my-1" />
-
-            <nav className="flex flex-col items-center gap-2 w-full">
-              <NavLink
-                to="/rooms"
-                title="Rooms & Channels"
-                aria-label="Rooms"
-                className={({ isActive }) =>
-                  `w-10 h-10 rounded-xl transition-all flex items-center justify-center ${
-                    isActive
-                      ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
-                      : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04]'
-                  }`
-                }
-              >
-                <Icon icon={MessageSquare} size={20} />
-              </NavLink>
-
-              <NavLink
-                to="/confessions"
-                title="Confessions"
-                aria-label="Confessions"
-                className={({ isActive }) =>
-                  `w-10 h-10 rounded-xl transition-all flex items-center justify-center ${
-                    isActive
-                      ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
-                      : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04]'
-                  }`
-                }
-              >
-                <Icon icon={Flame} size={20} />
-              </NavLink>
-
-              <NavLink
-                to="/collab"
-                title="Project Collab"
-                aria-label="Collab"
-                className={({ isActive }) =>
-                  `w-10 h-10 rounded-xl transition-all flex items-center justify-center ${
-                    isActive
-                      ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
-                      : 'text-[#8E8E9A] hover:text-white hover:bg-white/[0.04]'
-                  }`
-                }
-              >
-                <Icon icon={Users} size={20} />
-              </NavLink>
-            </nav>
           </div>
 
-          <div className="pt-2 flex flex-col items-center gap-3">
+          <div className="flex items-center gap-1.5">
             <PrivacyShield />
-            <Link to="/me" title={currentUser.handle} aria-label="Profile">
-              <Avatar name={currentUser.handle} size="sm" />
-            </Link>
-          </div>
-        </aside>
-
-        {/* 2. Desktop Full Navigation Sidebar (1280px and up) */}
-        <aside className="hidden xl:flex flex-col justify-between w-64 shrink-0 border-r border-white/10 p-4 h-full bg-[#07070A] z-20 select-none min-h-0">
-          <div className="space-y-4 shrink-0">
-            {/* Header / Logo */}
-            <div className="flex items-center justify-between px-1">
-              <Link to="/home" className="flex items-center gap-2.5 hover:opacity-90 transition-opacity">
-                <img
-                  src="/logo.svg"
-                  alt="AtriaFiles Logo"
-                  className="w-7 h-7 object-contain drop-shadow-[0_0_8px_rgba(229,32,47,0.3)]"
-                />
-                <span className="font-sans font-bold text-base tracking-tight text-white">
-                  AtriaFiles
-                </span>
-              </Link>
-
-              <div className="flex items-center gap-1">
-                <PrivacyShield />
-                <button
-                  type="button"
-                  aria-label="Open Notifications"
-                  onClick={() => setIsNotifOpen(true)}
-                  className="p-1.5 rounded-lg text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors cursor-pointer relative"
-                >
-                  <Bell className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Navigation Links */}
-            <nav className="space-y-1 font-sans">
-              <NavLink
-                to="/rooms"
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                    isActive
-                      ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
-                      : 'text-[#ECECF1] hover:bg-white/[0.04] hover:text-white'
-                  }`
-                }
-              >
-                <Icon icon={MessageSquare} size={16} />
-                <span>Campus Rooms</span>
-              </NavLink>
-
-              <NavLink
-                to="/confessions"
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                    isActive
-                      ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
-                      : 'text-[#ECECF1] hover:bg-white/[0.04] hover:text-white'
-                  }`
-                }
-              >
-                <Icon icon={Flame} size={16} />
-                <span>Confessions</span>
-              </NavLink>
-
-              <NavLink
-                to="/collab"
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
-                    isActive
-                      ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30'
-                      : 'text-[#ECECF1] hover:bg-white/[0.04] hover:text-white'
-                  }`
-                }
-              >
-                <Icon icon={Users} size={16} />
-                <span>Project Collab</span>
-              </NavLink>
-            </nav>
-          </div>
-
-          {/* User Account / Profile Footer */}
-          <div className="pt-3 border-t border-white/10 shrink-0">
-            <Link
-              to="/me"
-              className="flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.02] border border-white/5 hover:border-white/20 transition-all group"
+            <button
+              type="button"
+              aria-label="Notifications"
+              onClick={() => setIsNotifOpen(true)}
+              className="p-1.5 rounded-lg text-[#8E8E9A] hover:text-white hover:bg-white/10 transition-colors"
             >
-              <Avatar name={currentUser.handle} size="sm" />
-              <div className="min-w-0 flex-1 text-left">
-                <span className="text-xs font-bold text-white block truncate group-hover:text-[#FF5A66]">
-                  @{currentUser.handle}
-                </span>
-                <span className="text-[10px] text-[#8E8E9A] capitalize block truncate">
-                  {currentUser.role}
-                </span>
-              </div>
-            </Link>
+              <Bell className="w-4 h-4" />
+            </button>
           </div>
+        </header>
+      )}
+
+      {/* Main App Layout Grid */}
+      <div className="flex flex-1 w-full h-full min-h-0 overflow-hidden">
+        {/* 1. Tablet Icon Rail (768px - 1279px) - 72px width */}
+        <aside className="hidden md:flex xl:hidden flex-col w-[72px] shrink-0 border-r border-white/10 h-full bg-[#07070A] z-20 select-none min-h-0">
+          <NavigationContent
+            variant="rail"
+            onOpenNewModal={() => setIsChoiceSheetOpen(true)}
+          />
         </aside>
 
-        {/* 3. Primary Main Viewport */}
+        {/* 2. Desktop Full Sidebar (1280px and up) - 280px width */}
+        <aside className="hidden xl:flex flex-col w-[280px] shrink-0 border-r border-white/10 h-full bg-[#07070A] z-20 select-none min-h-0">
+          <NavigationContent
+            variant="sidebar"
+            onOpenNewModal={() => setIsChoiceSheetOpen(true)}
+          />
+        </aside>
+
+        {/* 3. Primary Content Viewport */}
         <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[#07070A] relative select-text">
           {isWorkspace ? (
             <div className="w-full h-full flex flex-col flex-1 min-h-0 overflow-hidden">
@@ -241,13 +130,80 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             </div>
           ) : (
             <div className="w-full h-full flex-1 overflow-y-auto px-4 md:px-6 lg:px-8 py-6 select-text custom-thin-scrollbar">
-              <div className="w-full max-w-[1100px] mx-auto min-h-0 pb-16">
+              <div className="w-full max-w-[1100px] mx-auto min-h-0 pb-20">
                 {children}
               </div>
             </div>
           )}
         </main>
       </div>
+
+      {/* Mobile Slide-in Drawer with identical navigation items */}
+      {isMobileDrawerOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex select-none font-sans animate-in fade-in duration-200">
+          <div
+            className="fixed inset-0 bg-black/80 backdrop-blur-md"
+            onClick={() => setIsMobileDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative w-4/5 max-w-xs h-full bg-[#0D0D14] border-r border-white/10 shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-250">
+            <NavigationContent
+              variant="drawer"
+              onCloseDrawer={() => setIsMobileDrawerOpen(false)}
+              onOpenNewModal={() => setIsChoiceSheetOpen(true)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Create New Post Choice Sheet Modal */}
+      <SheetModal
+        isOpen={isChoiceSheetOpen}
+        onClose={() => setIsChoiceSheetOpen(false)}
+        title="Create on AtriaFiles"
+      >
+        <div className="space-y-3 text-left font-sans select-none">
+          <button
+            type="button"
+            onClick={() => {
+              setIsChoiceSheetOpen(false);
+              navigate('/confessions');
+            }}
+            className="w-full p-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-[#E5202F]/50 flex items-center gap-3 transition-all cursor-pointer text-left"
+          >
+            <div className="p-2 rounded-xl bg-[#E5202F]/15 text-[#E5202F]">
+              <Flame className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-sm font-bold text-white block">Submit Anonymous Confession</span>
+              <span className="text-xs text-[#8E8E9A] block mt-0.5">Unfiltered campus thoughts &amp; stories</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsChoiceSheetOpen(false);
+              navigate('/collab');
+            }}
+            className="w-full p-4 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-[#30D158]/50 flex items-center gap-3 transition-all cursor-pointer text-left"
+          >
+            <div className="p-2 rounded-xl bg-[#30D158]/15 text-[#30D158]">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-sm font-bold text-white block">Post Project Collab</span>
+              <span className="text-xs text-[#8E8E9A] block mt-0.5">Find teammates for hackathons &amp; study</span>
+            </div>
+          </button>
+        </div>
+      </SheetModal>
+
+      {/* Quick Switcher Modal */}
+      <QuickSwitcherModal
+        isOpen={isQuickSwitcherOpen}
+        onClose={() => setIsQuickSwitcherOpen(false)}
+      />
 
       {/* Notifications Drawer */}
       <NotificationDropdown

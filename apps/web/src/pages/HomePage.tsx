@@ -1,49 +1,47 @@
-import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   MessageSquare,
+  TrendingUp,
   Flame,
   Users,
-  Sparkles,
   ArrowRight,
-  TrendingUp,
 } from 'lucide-react';
 import {
+  GlowCard,
+  Badge,
   PageTransition,
+  AmbientBackground,
   Page,
   Section,
   Stack,
-  Cluster,
-  Text,
-  Icon,
-  AmbientBackground,
-  GlowCard,
 } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { type GroupedRoomsResponse } from '@atrifiles/shared';
+import { type GroupedRoomsResponse, type DailyPromptDto, type ConfessionDto } from '@atrifiles/shared';
 
 export function HomePage() {
   const { user } = useAuth();
-  const displayHandle = user?.handle || 'Operative';
+  const displayHandle = user?.handle ? `@${user.handle}` : 'Operative';
 
-  // Fetch Live Pulse (Online count & Confessions today)
+  // Fetch Live Pulse Metrics
   const { data: pulseData } = useQuery<{
     ok: boolean;
     onlineCount: number;
     confessionsToday: number;
+    unreadCount: number;
   }>({
-    queryKey: ['stats', 'pulse'],
+    queryKey: ['me', 'pulse'],
     queryFn: async () => {
       const res = await fetch('/api/me/pulse', { credentials: 'include' });
-      if (!res.ok) return { ok: true, onlineCount: 0, confessionsToday: 0 };
       return res.json();
     },
     staleTime: 30_000,
   });
 
-  // Fetch Daily Prompt
-  const { data: dailyPromptData } = useQuery<{
-    prompt?: { id: string; promptText: string; responseCount: number; expiresAt: string };
+  // Fetch Today's Daily Prompt
+  const { data: promptData } = useQuery<{
+    ok: boolean;
+    prompt: DailyPromptDto | null;
   }>({
     queryKey: ['daily-prompt', 'today'],
     queryFn: async () => {
@@ -53,17 +51,10 @@ export function HomePage() {
     staleTime: 60_000,
   });
 
-  // Fetch Single Top Hot Confession for Focal Card
+  // Fetch Hot Confession
   const { data: hotConfessionData } = useQuery<{
     ok: boolean;
-    confession?: {
-      id: string;
-      sequenceNumber?: number;
-      body: string;
-      reactionCount: number;
-      commentCount: number;
-      createdAt: string;
-    } | null;
+    confession: ConfessionDto | null;
   }>({
     queryKey: ['confessions', 'hot-single'],
     queryFn: async () => {
@@ -74,7 +65,7 @@ export function HomePage() {
     staleTime: 60_000,
   });
 
-  // Fetch Live Room Metadata
+  // Fetch Live Room Metadata directly from server database
   const { data: roomsData } = useQuery<GroupedRoomsResponse>({
     queryKey: ['rooms', 'grouped'],
     queryFn: async () => {
@@ -84,39 +75,44 @@ export function HomePage() {
     staleTime: 60_000,
   });
 
-  // Approved 2x2 Room Directory Grid (Display names, never slugs)
   const allRoomsList = roomsData ? Object.values(roomsData).flat() : [];
-  const findRoomOnline = (slug: string) =>
-    allRoomsList.find((r) => r.slug === slug)?.onlineCount ?? 0;
+  const findRoom = (slug: string) => allRoomsList.find((r) => r.slug === slug);
+
+  const generalRoom = findRoom('general');
+  const brutalRoom = findRoom('brutal');
 
   const roomGrid = [
     {
-      name: 'General Lounge',
+      name: generalRoom?.name || 'General Lounge',
       slug: 'general',
-      description: 'Open discussion and daily student campus life banter.',
+      description: generalRoom?.description || 'Casual chat about campus life, classes and everything else.',
       icon: MessageSquare,
-      onlineCount: findRoomOnline('general'),
+      path: '/rooms/general',
+      onlineCount: generalRoom?.onlineCount ?? 0,
     },
     {
-      name: 'Brutal Feedback',
+      name: brutalRoom?.name || 'Brutal Feedback',
       slug: 'brutal',
-      description: 'Zero-sugar feedback on resumes, projects, and startup ideas.',
+      description: brutalRoom?.description || 'Honest feedback about courses, facilities and processes. Not about people.',
       icon: TrendingUp,
-      onlineCount: findRoomOnline('brutal'),
+      path: '/rooms/brutal',
+      onlineCount: brutalRoom?.onlineCount ?? 0,
     },
     {
       name: 'Confessions',
       slug: 'confessions',
-      description: 'Completely anonymous campus secrets and unfiltered stories.',
+      description: 'Anonymous confessions, reviewed by moderators before they appear.',
       icon: Flame,
-      onlineCount: findRoomOnline('confessions'),
+      path: '/confessions',
+      onlineCount: 0,
     },
     {
       name: 'Project Collab',
       slug: 'collab',
-      description: 'Find teammates for hackathons, study groups, and coding.',
+      description: 'Find teammates for hackathons, study groups and side projects.',
       icon: Users,
-      onlineCount: findRoomOnline('collab'),
+      path: '/collab',
+      onlineCount: 0,
     },
   ];
 
@@ -133,6 +129,7 @@ export function HomePage() {
   const statusLine = statusSegments.join(' · ');
 
   const hotConfession = hotConfessionData?.confession;
+  const activeDailyPrompt = promptData?.prompt;
 
   return (
     <PageTransition>
@@ -140,150 +137,120 @@ export function HomePage() {
 
       <Page maxWidth="960" className="relative z-10 py-6">
         <Stack gap={28}>
-          {/* -----------------------------------------------------------------
-              BLOCK 1: Compact Header Row: "Hey, <handle>" + Real Status Line
-             ----------------------------------------------------------------- */}
+          {/* Header Row: "Hey, <handle>" + Status Line */}
           <header className="flex flex-col gap-1 pb-4 border-b border-white/5 text-left">
             <h1 className="text-xl sm:text-2xl font-bold font-sans text-white tracking-tight truncate max-w-2xl">
               Hey, {displayHandle}
             </h1>
             {statusLine ? (
-              <p className="text-xs font-sans text-[#8E8E9A]">
-                {statusLine}
+              <p className="text-xs text-[#8E8E9A] font-sans flex items-center gap-1.5" data-meta="true">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] inline-block animate-pulse shrink-0" />
+                <span>{statusLine}</span>
               </p>
             ) : null}
           </header>
 
-          {/* -----------------------------------------------------------------
-              BLOCK 2: Daily Question Strip (Slim single-line strip)
-             ----------------------------------------------------------------- */}
-          {dailyPromptData?.prompt && (
+          {/* Daily Prompt Banner (Rendered only when active prompt exists) */}
+          {activeDailyPrompt && activeDailyPrompt.question && (
             <Section>
-              <GlowCard intensity="low" className="px-4 py-3 sm:px-5">
-                <Cluster justify="between" align="center" className="w-full flex-nowrap gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1 truncate text-left">
-                    <div className="w-6 h-6 rounded-lg bg-[#E5202F]/15 text-[#E5202F] flex items-center justify-center shrink-0">
-                      <Icon icon={Sparkles} size={14} />
+              <GlowCard intensity="low" className="p-5 text-left relative overflow-hidden">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1.5 max-w-xl">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-mono uppercase text-[#E5202F] tracking-wider font-bold">
+                        TODAY'S PROMPT
+                      </span>
+                      <Badge variant="accent" size="sm">LIVE</Badge>
                     </div>
-                    <span className="text-xs text-white font-sans truncate">
-                      &ldquo;{dailyPromptData.prompt.promptText}&rdquo;
-                    </span>
+                    <p className="text-sm sm:text-base font-semibold text-white font-sans">
+                      "{activeDailyPrompt.question}"
+                    </p>
                   </div>
-
                   <Link
                     to="/rooms/general"
-                    className="shrink-0 text-xs font-sans text-[#FF5A66] hover:underline font-semibold flex items-center gap-1"
+                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white shrink-0 transition-colors"
                   >
-                    <span>Answer</span>
-                    <Icon icon={ArrowRight} size={12} />
+                    <ArrowRight className="w-4 h-4" />
                   </Link>
-                </Cluster>
+                </div>
               </GlowCard>
             </Section>
           )}
 
-          {/* -----------------------------------------------------------------
-              BLOCK 3: Hot Right Now (THE ONE FOCAL POINT - High Intensity GlowCard)
-             ----------------------------------------------------------------- */}
+          {/* Jump in (2x2 Grid) */}
           <Section>
-            <div className="text-left mb-3">
-              <span className="text-xs font-sans uppercase tracking-[0.06em] text-[#E5202F] font-semibold">
-                HOT RIGHT NOW
-              </span>
-            </div>
+            <Stack gap={16}>
+              <div className="flex items-center justify-between text-left">
+                <div>
+                  <span className="text-xs font-mono uppercase tracking-wider text-[#8E8E9A] font-semibold block">
+                    EXPLORE CHANNELS
+                  </span>
+                  <h2 className="text-lg font-bold text-white font-sans">Jump in</h2>
+                </div>
+              </div>
 
-            {hotConfession ? (
-              <Link to="/confessions">
-                <GlowCard intensity="high" interactive className="p-6 text-left group shadow-[0_16px_40px_rgba(0,0,0,0.8),0_0_24px_rgba(229,32,47,0.2)]">
-                  <Stack gap={12}>
-                    <Cluster justify="between" align="center">
-                      <Cluster gap={8} align="center">
-                        <Icon icon={Flame} size={18} className="text-[#E5202F]" />
-                        <span className="text-xs font-mono font-bold text-white" data-meta="true">
-                          #{String(hotConfession.sequenceNumber || 412).padStart(4, '0')}
-                        </span>
-                      </Cluster>
-                      <span className="text-xs font-mono text-[#8E8E9A]" data-meta="true">
-                        {new Date(hotConfession.createdAt).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </span>
-                    </Cluster>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {roomGrid.map((r) => {
+                  const Icon = r.icon;
+                  return (
+                    <Link
+                      key={r.slug}
+                      to={r.path}
+                      className="group p-5 rounded-2xl bg-[#121218]/90 border border-white/10 hover:border-[#E5202F]/40 hover:bg-[#181822] transition-all flex flex-col justify-between gap-4 text-left shadow-lg"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="p-2 rounded-xl bg-white/[0.04] text-white group-hover:text-[#FF5A66] group-hover:scale-105 transition-all">
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          {r.onlineCount > 0 && (
+                            <Badge variant="accent" size="sm">
+                              {r.onlineCount} online
+                            </Badge>
+                          )}
+                        </div>
 
-                    <p className="text-base sm:text-lg text-white font-sans leading-relaxed">
-                      &ldquo;{hotConfession.body}&rdquo;
-                    </p>
+                        <h3 className="text-base font-bold text-white font-sans group-hover:text-[#FF5A66] transition-colors">
+                          {r.name}
+                        </h3>
+                        <p className="text-xs text-[#8E8E9A] line-clamp-2 leading-relaxed font-sans">
+                          {r.description}
+                        </p>
+                      </div>
 
-                    <Cluster gap={16} align="center" className="text-xs font-sans text-[#8E8E9A] pt-2 border-t border-white/5">
-                      <span data-meta="true">{hotConfession.reactionCount} reactions</span>
-                      <span data-meta="true">{hotConfession.commentCount} comments</span>
-                      <span className="text-[#FF5A66] group-hover:underline ml-auto flex items-center gap-1 font-semibold">
-                        Read full stream <Icon icon={ArrowRight} size={12} />
-                      </span>
-                    </Cluster>
-                  </Stack>
-                </GlowCard>
-              </Link>
-            ) : (
-              <Link to="/confessions">
-                <GlowCard intensity="low" interactive className="p-6 text-center group">
-                  <Stack gap={6} align="center">
-                    <Icon icon={Flame} size={24} className="text-[#8E8E9A]" />
-                    <p className="text-sm font-sans text-[#8E8E9A]">
-                      Nothing trending yet. Be the first to confess.
-                    </p>
-                    <span className="text-xs font-sans text-[#FF5A66] group-hover:underline font-semibold">
-                      Post a confession &rarr;
-                    </span>
-                  </Stack>
-                </GlowCard>
-              </Link>
-            )}
+                      <div className="flex items-center gap-1 text-xs font-semibold text-[#8E8E9A] group-hover:text-white transition-colors">
+                        <span>Enter room</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </Stack>
           </Section>
 
-          {/* -----------------------------------------------------------------
-              BLOCK 4: 2x2 Room Directory Grid (Real Presence Only)
-             ----------------------------------------------------------------- */}
-          <Section>
-            <div className="text-left mb-3">
-              <span className="text-xs font-sans uppercase tracking-[0.06em] text-[#8E8E9A] font-semibold">
-                CAMPUS ROOMS
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {roomGrid.map((room) => {
-                const IconComp = room.icon;
-                return (
-                  <Link key={room.slug} to={`/rooms/${room.slug}`}>
-                    <GlowCard intensity="low" interactive className="p-5 text-left h-full group flex flex-col justify-between gap-4">
-                      <Stack gap={8}>
-                        <Cluster justify="between" align="center">
-                          <Cluster gap={10} align="center">
-                            <div className="w-8 h-8 rounded-lg bg-white/5 text-white flex items-center justify-center group-hover:bg-[#E5202F] group-hover:text-white transition-colors">
-                              <IconComp className="w-4 h-4" />
-                            </div>
-                            <Text variant="ui" weight="bold" className="text-white group-hover:text-[#FF5A66] transition-colors font-sans">
-                              {room.name}
-                            </Text>
-                          </Cluster>
-                          {room.onlineCount > 0 ? (
-                            <span className="text-[11px] font-sans text-[#30D158]" data-meta="true">
-                              {room.onlineCount} online
-                            </span>
-                          ) : null}
-                        </Cluster>
-                        <Text variant="caption" muted className="leading-relaxed font-sans">
-                          {room.description}
-                        </Text>
-                      </Stack>
-                    </GlowCard>
-                  </Link>
-                );
-              })}
-            </div>
-          </Section>
+          {/* Top Confession Spotlight */}
+          {hotConfession && (
+            <Section>
+              <Stack gap={12}>
+                <span className="text-xs font-mono uppercase tracking-wider text-[#8E8E9A] font-semibold text-left">
+                  TRENDING CONFESSION
+                </span>
+                <Link
+                  to="/confessions"
+                  className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all text-left block space-y-2.5"
+                >
+                  <p className="text-xs sm:text-sm text-[#ECECF1] leading-relaxed line-clamp-3 font-sans italic">
+                    "{hotConfession.body}"
+                  </p>
+                  <div className="flex items-center justify-between text-[11px] text-[#8E8E9A] font-mono pt-1">
+                    <span>❤️ {hotConfession.reactionCount || hotConfession.score || 0} student reactions</span>
+                    <span className="text-[#E5202F] font-sans font-semibold">View Confessions &rarr;</span>
+                  </div>
+                </Link>
+              </Stack>
+            </Section>
+          )}
         </Stack>
       </Page>
     </PageTransition>
