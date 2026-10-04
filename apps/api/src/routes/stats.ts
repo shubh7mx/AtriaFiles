@@ -6,9 +6,14 @@ import {
   userActivityDays,
   karmaEvents,
   confessions,
+  collabPosts,
+  collabMembers,
+  collabProfiles,
+  rooms,
 } from '../db/schema/tables.js';
 import { requireAuth } from '../middlewares/auth.js';
-import { type UserStatsDto, userStatsSchema } from '@atrifiles/shared';
+import { type UserStatsDto, userStatsSchema, type ConfessionDto, type CollabPostDto } from '@atrifiles/shared';
+import { desc, inArray } from 'drizzle-orm';
 import { calculateTier } from '../lib/karma-engine.js';
 import { hub } from '../lib/hub.js';
 
@@ -147,4 +152,156 @@ statsRouter.get('/stats', requireAuth, async (c) => {
   // Set Cache-Control header for 30s
   c.header('Cache-Control', 'private, max-age=30');
   return c.json({ ok: true, stats: validated.data });
+});
+
+/**
+ * GET /api/me/my-confessions
+ * Returns all confessions authored by the current student across all moderation statuses.
+ */
+statsRouter.get('/my-confessions', requireAuth, async (c) => {
+  const user = c.get('user')!;
+
+  const rows = await db
+    .select({
+      id: confessions.id,
+      sequentialId: confessions.sequentialId,
+      body: confessions.body,
+      category: confessions.category,
+      targetName: confessions.targetName,
+      targetBranch: confessions.targetBranch,
+      targetSection: confessions.targetSection,
+      status: confessions.status,
+      score: confessions.score,
+      upvoteCount: confessions.upvoteCount,
+      downvoteCount: confessions.downvoteCount,
+      commentCount: confessions.commentCount,
+      isSelfHarm: confessions.isSelfHarm,
+      createdAt: confessions.createdAt,
+    })
+    .from(confessions)
+    .where(eq(confessions.authorId, user.id))
+    .orderBy(desc(confessions.createdAt));
+
+  const items: ConfessionDto[] = rows.map((r) => {
+    let forLabel: string | undefined;
+    if (r.targetName) {
+      const parts = [r.targetName];
+      if (r.targetBranch) parts.push(r.targetBranch);
+      if (r.targetSection) parts.push(`Sec ${r.targetSection}`);
+      forLabel = `For: ${parts.join(' · ')}`;
+    }
+
+    return {
+      id: r.id,
+      sequentialId: Number(r.sequentialId),
+      body: r.body,
+      category: r.category,
+      targetName: r.targetName || undefined,
+      targetBranch: r.targetBranch || undefined,
+      targetSection: r.targetSection || undefined,
+      forLabel,
+      authorHandle: user.handle,
+      status: r.status as any,
+      score: r.score,
+      upvotes: r.upvoteCount,
+      downvotes: r.downvoteCount,
+      userVote: 0,
+      commentCount: r.commentCount,
+      isSelfHarm: r.isSelfHarm,
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
+
+  return c.json({ ok: true, confessions: items });
+});
+
+/**
+ * GET /api/me/my-collabs
+ * Returns all collab projects created by or joined by the current student.
+ */
+statsRouter.get('/my-collabs', requireAuth, async (c) => {
+  const user = c.get('user')!;
+
+  // 1. Get projects where user is creator
+  const createdPosts = await db
+    .select()
+    .from(collabPosts)
+    .where(eq(collabPosts.authorId, user.id))
+    .orderBy(desc(collabPosts.createdAt));
+
+  // 2. Get projects where user is an accepted member
+  const memberRows = await db
+    .select({ collabId: collabMembers.collabId })
+    .from(collabMembers)
+    .where(eq(collabMembers.userId, user.id));
+
+  const joinedCollabIds = memberRows.map((m) => m.collabId);
+
+  let joinedPosts: (typeof collabPosts.$inferSelect)[] = [];
+  if (joinedCollabIds.length > 0) {
+    joinedPosts = await db
+      .select()
+      .from(collabPosts)
+      .where(inArray(collabPosts.id, joinedCollabIds))
+      .orderBy(desc(collabPosts.createdAt));
+  }
+
+  // Combine and deduplicate
+  const allPostMap = new Map<string, typeof collabPosts.$inferSelect>();
+  createdPosts.forEach((p) => allPostMap.set(p.id, p));
+  joinedPosts.forEach((p) => allPostMap.set(p.id, p));
+
+  const allPosts = Array.from(allPostMap.values());
+  if (allPosts.length === 0) {
+    return c.json({ ok: true, posts: [] });
+  }
+
+  // Fetch thread room slugs
+  const threadRoomIds = allPosts.map((p) => p.threadRoomId).filter((id): id is string => Boolean(id));
+  const roomSlugMap = new Map<string, string>();
+  if (threadRoomIds.length > 0) {
+    const roomRows = await db
+      .select({ id: rooms.id, slug: rooms.slug })
+      .from(rooms)
+      .where(inArray(rooms.id, threadRoomIds));
+    roomRows.forEach((r) => roomSlugMap.set(r.id, r.slug));
+  }
+
+  // Fetch author profiles
+  const profileIds = allPosts.map((p) => p.creatorProfileId).filter((id): id is string => Boolean(id));
+  const profileMap = new Map<string, typeof collabProfiles.$inferSelect>();
+  if (profileIds.length > 0) {
+    const profiles = await db.select().from(collabProfiles).where(inArray(collabProfiles.id, profileIds));
+    profiles.forEach((pr) => profileMap.set(pr.id, pr));
+  }
+
+  const dtos: CollabPostDto[] = allPosts.map((p) => {
+    const isCreator = p.authorId === user.id;
+    const isMember = joinedCollabIds.includes(p.id);
+    const spotsLeft = Math.max(0, p.spotsTotal - p.spotsTaken);
+    const postedByLabel = `Posted by a Sem ${p.semester} · ${p.branch} student`;
+
+    return {
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      category: p.category,
+      semester: p.semester,
+      branch: p.branch,
+      meetingMode: p.meetingMode as any,
+      spotsTotal: p.spotsTotal,
+      spotsTaken: p.spotsTaken,
+      spotsLeft,
+      deadline: p.deadline.toISOString(),
+      postedByLabel,
+      tags: p.tags,
+      status: p.status as any,
+      createdAt: p.createdAt.toISOString(),
+      isCreator,
+      isMember,
+      threadRoomSlug: p.threadRoomId ? roomSlugMap.get(p.threadRoomId) || undefined : undefined,
+    };
+  });
+
+  return c.json({ ok: true, posts: dtos });
 });

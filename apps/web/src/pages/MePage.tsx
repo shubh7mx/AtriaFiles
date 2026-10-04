@@ -288,26 +288,59 @@ export function MePage() {
           </Card>
 
           {/* My Confessions Archive */}
-          <Section title="My Published Confessions">
+          <Section title="My Confessions">
             {myConfessions.length === 0 ? (
-              <Card elevation={1} className="p-8 text-center">
+              <Card elevation={1} className="p-8 text-center bg-[#121218]/40 border-white/5 space-y-2">
                 <Text variant="body" muted>
-                  You haven't submitted any confessions yet.
+                  You haven&apos;t submitted any confessions yet.
                 </Text>
+                <div>
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/confessions')}>
+                    Submit a Confession
+                  </Button>
+                </div>
               </Card>
             ) : (
               <Stack gap={12}>
                 {myConfessions.map((c) => (
-                  <Card key={c.id} elevation={1} className="p-4">
-                    <Stack gap={8}>
-                      <Text variant="body" className="text-white">
-                        {c.body}
-                      </Text>
-                      <Cluster justify="between" align="center" className="text-xs font-mono text-[#8E8E9A]">
-                        <span>Score: {c.score}</span>
+                  <Card key={c.id} elevation={1} className="p-5 bg-[#121218]/80 border-white/10 space-y-3">
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[#FF5A66] font-bold">#{c.sequentialId}</span>
+                        <Badge variant="neutral" size="sm">
+                          {c.category}
+                        </Badge>
+                        {c.forLabel && (
+                          <span className="text-[#8E8E9A] font-sans">{c.forLabel}</span>
+                        )}
+                      </div>
+                      <Badge
+                        variant={c.status === 'approved' ? 'success' : c.status === 'pending' ? 'neutral' : 'danger'}
+                        size="sm"
+                      >
+                        {c.status.toUpperCase()}
+                      </Badge>
+                    </div>
+
+                    <p className="text-sm text-white font-sans leading-relaxed">
+                      &ldquo;{c.body}&rdquo;
+                    </p>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs font-mono text-[#8E8E9A]">
+                      <div className="flex items-center gap-4">
+                        <span className="text-[#30D158] font-bold">▲ {c.score} Score</span>
                         <span>{c.commentCount} comments</span>
-                      </Cluster>
-                    </Stack>
+                      </div>
+                      {c.status === 'approved' && (
+                        <button
+                          type="button"
+                          onClick={() => navigate('/confessions')}
+                          className="text-xs text-[#FF5A66] hover:underline font-sans cursor-pointer"
+                        >
+                          View in Feed →
+                        </button>
+                      )}
+                    </div>
                   </Card>
                 ))}
               </Stack>
@@ -315,30 +348,69 @@ export function MePage() {
           </Section>
 
           {/* My Collab Projects */}
-          <Section title="My Collaborative Projects">
+          <Section title="My Projects &amp; Squads">
             {myCollabs.length === 0 ? (
-              <Card elevation={1} className="p-8 text-center">
+              <Card elevation={1} className="p-8 text-center bg-[#121218]/40 border-white/5 space-y-2">
                 <Text variant="body" muted>
-                  No active collaborative builds joined.
+                  No active collaborative project squads joined.
                 </Text>
+                <div>
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/collab')}>
+                    Explore Project Collabs
+                  </Button>
+                </div>
               </Card>
             ) : (
               <Stack gap={12}>
                 {myCollabs.map((p) => (
-                  <Card key={p.id} elevation={1} className="p-4">
-                    <Cluster justify="between" align="center">
-                      <Stack gap={4}>
-                        <Text variant="ui" weight="bold" className="text-white">
+                  <Card key={p.id} elevation={1} className="p-5 bg-[#121218]/80 border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-white font-sans truncate">
                           {p.title}
-                        </Text>
-                        <Text variant="caption" muted>
-                          {p.description}
-                        </Text>
-                      </Stack>
-                      <Badge variant="accent" size="sm">
-                        {p.spotsTaken}/{p.spotsTotal} Spots
-                      </Badge>
-                    </Cluster>
+                        </span>
+                        <Badge variant={p.isCreator ? 'accent' : 'neutral'} size="sm">
+                          {p.isCreator ? 'HOST' : 'MEMBER'}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-[#8E8E9A] font-sans line-clamp-2 max-w-xl">
+                        {p.description}
+                      </p>
+                      {p.tags && p.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {p.tags.map((t) => (
+                            <span key={t} className="px-2 py-0.5 rounded-md bg-white/5 text-[10px] font-mono text-[#ECECF1]">
+                              #{t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-xs font-mono text-[#8E8E9A]">
+                        {p.spotsTaken}/{p.spotsTotal} Squad
+                      </span>
+                      {p.threadRoomSlug ? (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => navigate(`/rooms/${p.threadRoomSlug}`)}
+                          className="text-xs"
+                        >
+                          Open Chat
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => navigate('/collab')}
+                          className="text-xs"
+                        >
+                          View Details
+                        </Button>
+                      )}
+                    </div>
                   </Card>
                 ))}
               </Stack>
