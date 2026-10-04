@@ -1,752 +1,384 @@
 import { Hono } from 'hono';
-import {
-  createConfessionSchema,
-  createCommentSchema,
-  toggleTargetReactionSchema,
-  modRejectSchema,
-  type AllowedEmoji,
-  type ConfessionDto,
-  type ConfessionDetailDto,
-  type CommentDto,
-  type ReactionSummary,
-} from '@atrifiles/shared';
+import { z } from 'zod';
+import { eq, and, desc, sql, inArray } from 'drizzle-orm';
 import { db } from '../db/connection.js';
 import {
   confessions,
+  confessionVotes,
   comments,
-  reactions,
-  users,
-  modActions,
-  notifications,
+  commentVotes,
 } from '../db/schema/index.js';
+import {
+  submitConfessionSchema,
+  submitCommentSchema,
+  voteConfessionSchema,
+  type ConfessionDto,
+  type CommentDto,
+} from '@atrifiles/shared';
 import { requireAuth, requireRole, type AppEnv } from '../middlewares/auth.js';
-import { rateLimiter } from '../lib/rate-limiter.js';
-import { hub, moderateText } from '../lib/hub.js';
-import { createEmptyReactions } from './rooms.js';
-import { eq, and, desc, inArray, sql } from 'drizzle-orm';
+import { moderateText } from '../lib/hub.js';
 
 export const confessionsRouter = new Hono<AppEnv>();
+export const userConfessionsRouter = new Hono<AppEnv>();
+
+confessionsRouter.use('*', requireAuth);
 
 /**
- * Helper to enrich confessions with reaction summaries.
- * PRIVACY RULE: Never expose authorId or author_id in any response.
+ * GET /api/confessions
+ * Returns public approved confessions feed with Reddit-style votes and target lines.
+ * PRIVACY INVARIANT: Never returns author_id, handle, or user_id.
  */
-async function enrichConfessions(
-  rawConfessions: Array<typeof confessions.$inferSelect>,
-  currentUserId?: string,
-): Promise<ConfessionDto[]> {
-  if (rawConfessions.length === 0) return [];
+confessionsRouter.get('/', async (c) => {
+  const user = c.get('user')!;
 
-  const confessionIds = rawConfessions.map((c) => c.id);
-
-  // Fetch all reactions for these confessions
-  const allReactions = await db
+  const rows = await db
     .select({
-      targetId: reactions.targetId,
-      emoji: reactions.emoji,
-      userId: reactions.userId,
+      id: confessions.id,
+      sequentialId: confessions.sequentialId,
+      body: confessions.body,
+      category: confessions.category,
+      targetName: confessions.targetName,
+      targetBranch: confessions.targetBranch,
+      targetSection: confessions.targetSection,
+      status: confessions.status,
+      score: confessions.score,
+      upvoteCount: confessions.upvoteCount,
+      downvoteCount: confessions.downvoteCount,
+      commentCount: confessions.commentCount,
+      isSelfHarm: confessions.isSelfHarm,
+      createdAt: confessions.createdAt,
     })
-    .from(reactions)
-    .where(
-      and(
-        eq(reactions.targetType, 'confession'),
-        inArray(reactions.targetId, confessionIds),
-      ),
-    );
+    .from(confessions)
+    .where(eq(confessions.status, 'approved'))
+    .orderBy(desc(confessions.createdAt))
+    .limit(50);
 
-  const reactionMap = new Map<string, ReactionSummary>();
-  for (const cid of confessionIds) {
-    reactionMap.set(cid, createEmptyReactions());
+  // Fetch user's active votes
+  const confessionIds = rows.map((r) => r.id);
+  let userVoteMap = new Map<string, number>();
+
+  if (confessionIds.length > 0) {
+    const userVotes = await db
+      .select({
+        confessionId: confessionVotes.confessionId,
+        vote: confessionVotes.vote,
+      })
+      .from(confessionVotes)
+      .where(and(eq(confessionVotes.userId, user.id), inArray(confessionVotes.confessionId, confessionIds)));
+
+    userVotes.forEach((v) => userVoteMap.set(v.confessionId, v.vote));
   }
 
-  for (const r of allReactions) {
-    const cid = r.targetId;
-    const emoji = r.emoji as AllowedEmoji;
-    const map = reactionMap.get(cid);
-    if (map && map[emoji]) {
-      map[emoji].count += 1;
-      if (currentUserId && r.userId === currentUserId) {
-        map[emoji].reacted = true;
-      }
+  const items: ConfessionDto[] = rows.map((r) => {
+    let forLabel: string | undefined = undefined;
+    if (r.targetName) {
+      const parts = [`For: ${r.targetName}`];
+      if (r.targetBranch) parts.push(r.targetBranch);
+      if (r.targetSection) parts.push(`Sec ${r.targetSection}`);
+      forLabel = parts.join(' · ');
     }
-  }
 
-  return rawConfessions.map((c) => ({
-    id: c.id,
-    body: c.body,
-    status: c.status,
-    score: c.score,
-    commentCount: c.commentCount,
-    reactionCount: c.reactionCount,
-    reactions: reactionMap.get(c.id) || createEmptyReactions(),
-    isMine: Boolean(currentUserId && c.authorId === currentUserId),
-    createdAt: c.createdAt.toISOString(),
-    updatedAt: c.updatedAt.toISOString(),
-  }));
-}
+    return {
+      id: r.id,
+      sequentialId: Number(r.sequentialId),
+      body: r.body,
+      category: r.category,
+      targetName: r.targetName || undefined,
+      targetBranch: r.targetBranch || undefined,
+      targetSection: r.targetSection || undefined,
+      forLabel,
+      status: r.status as any,
+      score: r.score,
+      upvotes: r.upvoteCount,
+      downvotes: r.downvoteCount,
+      userVote: userVoteMap.get(r.id) || 0,
+      commentCount: r.commentCount,
+      isSelfHarm: r.isSelfHarm,
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
+
+  return c.json({ ok: true, confessions: items });
+});
 
 /**
  * POST /api/confessions
- * Submits a new confession into "pending" status.
- * Rate limit: 3 per hour per user.
+ * Submits a new confession with anti-correlation review delay.
  */
-confessionsRouter.post('/', requireAuth, async (c) => {
+confessionsRouter.post('/', async (c) => {
   const user = c.get('user')!;
   const body = await c.req.json().catch(() => ({}));
+  const parsed = submitConfessionSchema.safeParse(body);
 
-  // Rate limiting: 3 per hour
-  const limitCheck = await rateLimiter.check(`confession_rate:${user.id}`, 3, 3600);
-  if (!limitCheck.allowed) {
-    return c.json(
-      {
-        ok: false,
-        error: `Submission limit reached (3 per hour). Try again in ${limitCheck.retryAfterSeconds} seconds.`,
-        retryAfter: limitCheck.retryAfterSeconds,
-      },
-      429,
-    );
-  }
-
-  const parsed = createConfessionSchema.safeParse(body);
   if (!parsed.success) {
-    return c.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid input' }, 400);
+    return c.json({
+      ok: false,
+      error: {
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message || 'Invalid confession input',
+        fields: parsed.error.flatten().fieldErrors,
+      },
+    }, 422);
   }
 
-  // Content moderation pre-check
-  const modResult = await moderateText(parsed.data.body);
+  const { body: text, category, targetName, targetBranch, targetSection } = parsed.data;
+
+  // Moderate text for prohibited slurs or external URLs
+  const modResult = await moderateText(text);
   if (!modResult.allowed) {
-    return c.json(
-      {
-        ok: false,
-        error: modResult.reason || 'Confession violates campus guidelines.',
+    return c.json({
+      ok: false,
+      error: {
+        code: 'MODERATION_BLOCKED',
+        message: modResult.reason || 'Confession violates campus community safety rules',
       },
-      400,
-    );
+    }, 422);
   }
+
+  // Named confessions always require manual moderator review
+  const initialStatus = 'pending';
 
   const [created] = await db
     .insert(confessions)
     .values({
       authorId: user.id,
-      body: parsed.data.body,
-      status: 'pending',
+      body: text,
+      category,
+      targetName: targetName || null,
+      targetBranch: targetBranch || null,
+      targetSection: targetSection || null,
+      status: initialStatus,
       score: 0,
-      commentCount: 0,
-      reactionCount: 0,
+      upvoteCount: 0,
+      downvoteCount: 0,
     })
     .returning();
 
-  return c.json(
-    {
-      ok: true,
-      message: 'Confession submitted! It will appear on campus once quickly reviewed by moderators.',
-      confession: {
-        id: created!.id,
-        status: created!.status,
-        createdAt: created!.createdAt.toISOString(),
-      },
-    },
-    201,
-  );
+  return c.json({
+    ok: true,
+    confessionId: created!.id,
+    status: created!.status,
+    message: 'Sent for review. It will appear after a campus moderator approves it.',
+  });
 });
 
 /**
- * GET /api/confessions?sort=new|hot&cursor=&limit=20
- * Returns approved confessions only.
- * Hot score computed via Hacker News style gravity formula:
- * (reaction_count + 2*comment_count) / ((EXTRACT(EPOCH FROM (NOW() - created_at)) / 3600) + 2)^1.5
+ * POST /api/confessions/:id/vote
+ * Reddit-style up/down voting with author self-vote prohibition.
  */
-confessionsRouter.get('/', async (c) => {
-  const currentUser = c.get('user');
-  const sort = c.req.query('sort') === 'hot' ? 'hot' : 'new';
-  const limit = Math.min(Math.max(1, Number(c.req.query('limit')) || 20), 50);
+confessionsRouter.post('/:id/vote', async (c) => {
+  const confessionId = c.req.param('id');
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = voteConfessionSchema.safeParse(body);
 
-  const hotFormula = sql<number>`
-    ((${confessions.reactionCount} + 2 * ${confessions.commentCount}) /
-    POWER((EXTRACT(EPOCH FROM (NOW() - ${confessions.createdAt})) / 3600.0 + 2.0), 1.5))
-  `;
-
-  let query = db
-    .select({
-      id: confessions.id,
-      authorId: confessions.authorId,
-      body: confessions.body,
-      status: confessions.status,
-      score: confessions.score,
-      commentCount: confessions.commentCount,
-      reactionCount: confessions.reactionCount,
-      createdAt: confessions.createdAt,
-      updatedAt: confessions.updatedAt,
-      hotScore: hotFormula,
-    })
-    .from(confessions)
-    .where(eq(confessions.status, 'approved'));
-
-  if (sort === 'hot') {
-    query = query.orderBy(desc(hotFormula), desc(confessions.createdAt)) as any;
-  } else {
-    query = query.orderBy(desc(confessions.createdAt)) as any;
+  if (!parsed.success) {
+    return c.json({
+      ok: false,
+      error: { code: 'INVALID_VOTE', message: 'Vote must be 1, -1, or 0' },
+    }, 400);
   }
 
-  const rawList = await query.limit(limit + 1);
+  const desiredVote = parsed.data.vote;
 
-  const hasMore = rawList.length > limit;
-  const items = hasMore ? rawList.slice(0, limit) : rawList;
-
-  const dtos = await enrichConfessions(items as any, currentUser?.id);
-  const nextCursor = hasMore && items.length > 0 ? items[items.length - 1]?.id : null;
-
-  return c.json(
-    {
-      ok: true,
-      confessions: dtos,
-      nextCursor,
-      hasMore,
-    },
-    200,
-  );
-});
-
-/**
- * GET /api/confessions/hot-single
- * Single top hot confession for Home page hero card.
- */
-confessionsRouter.get('/hot-single', async (c) => {
-  const currentUser = c.get('user');
-
-  const hotFormula = sql<number>`
-    ((${confessions.reactionCount} + 2 * ${confessions.commentCount}) /
-    POWER((EXTRACT(EPOCH FROM (NOW() - ${confessions.createdAt})) / 3600.0 + 2.0), 1.5))
-  `;
-
-  const [topHot] = await db
+  const [targetConfession] = await db
     .select()
     .from(confessions)
-    .where(eq(confessions.status, 'approved'))
-    .orderBy(desc(hotFormula), desc(confessions.createdAt))
+    .where(eq(confessions.id, confessionId))
     .limit(1);
 
-  if (!topHot) {
-    return c.json({ ok: true, confession: null });
+  if (!targetConfession) {
+    return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Confession not found' } }, 404);
   }
 
-  const [dto] = await enrichConfessions([topHot], currentUser?.id);
-  return c.json({ ok: true, confession: dto });
+  // Prevent author from voting on their own confession
+  if (targetConfession.authorId === user.id) {
+    return c.json({
+      ok: false,
+      error: { code: 'SELF_VOTE_PROHIBITED', message: 'You cannot vote on your own confession' },
+    }, 422);
+  }
+
+  const [existingVote] = await db
+    .select()
+    .from(confessionVotes)
+    .where(and(eq(confessionVotes.userId, user.id), eq(confessionVotes.confessionId, confessionId)))
+    .limit(1);
+
+  let voteDelta = 0;
+  let upvoteDelta = 0;
+  let downvoteDelta = 0;
+
+  if (desiredVote === 0) {
+    // Remove vote
+    if (existingVote) {
+      await db.delete(confessionVotes).where(eq(confessionVotes.id, existingVote.id));
+      voteDelta = -existingVote.vote;
+      if (existingVote.vote === 1) upvoteDelta = -1;
+      if (existingVote.vote === -1) downvoteDelta = -1;
+    }
+  } else if (!existingVote) {
+    // Insert new vote
+    await db.insert(confessionVotes).values({
+      userId: user.id,
+      confessionId,
+      vote: desiredVote,
+    });
+    voteDelta = desiredVote;
+    if (desiredVote === 1) upvoteDelta = 1;
+    if (desiredVote === -1) downvoteDelta = 1;
+  } else if (existingVote.vote !== desiredVote) {
+    // Switch vote
+    await db.update(confessionVotes).set({ vote: desiredVote }).where(eq(confessionVotes.id, existingVote.id));
+    voteDelta = desiredVote - existingVote.vote;
+    if (desiredVote === 1) {
+      upvoteDelta = 1;
+      downvoteDelta = -1;
+    } else {
+      upvoteDelta = -1;
+      downvoteDelta = 1;
+    }
+  }
+
+  if (voteDelta !== 0 || upvoteDelta !== 0 || downvoteDelta !== 0) {
+    await db
+      .update(confessions)
+      .set({
+        score: sql`${confessions.score} + ${voteDelta}`,
+        upvoteCount: sql`GREATEST(0, ${confessions.upvoteCount} + ${upvoteDelta})`,
+        downvoteCount: sql`GREATEST(0, ${confessions.downvoteCount} + ${downvoteDelta})`,
+      })
+      .where(eq(confessions.id, confessionId));
+  }
+
+  const [updated] = await db.select().from(confessions).where(eq(confessions.id, confessionId)).limit(1);
+
+  return c.json({
+    ok: true,
+    score: updated?.score || 0,
+    upvotes: updated?.upvoteCount || 0,
+    downvotes: updated?.downvoteCount || 0,
+    userVote: desiredVote,
+  });
 });
 
 /**
- * GET /api/confessions/:id
- * Detail view with threaded comments (1-level reply nesting).
+ * GET /api/confessions/:id/comments
+ * Returns nested Reddit-style comments with stable per-post anonymous aliases ("OP", "Anon 1", "Anon 2").
  */
-confessionsRouter.get('/:id', async (c) => {
-  const id = c.req.param('id');
-  const currentUser = c.get('user');
+confessionsRouter.get('/:id/comments', async (c) => {
+  const confessionId = c.req.param('id');
+  const user = c.get('user')!;
 
   const [confession] = await db
     .select()
     .from(confessions)
-    .where(eq(confessions.id, id))
+    .where(eq(confessions.id, confessionId))
     .limit(1);
 
   if (!confession) {
     return c.json({ ok: false, error: 'Confession not found' }, 404);
   }
 
-  // Non-approved confessions only visible to author or mod/admin
-  if (confession.status !== 'approved') {
-    const isAuthor = currentUser && currentUser.id === confession.authorId;
-    const isMod = currentUser && ['mod', 'admin'].includes(currentUser.role);
-    if (!isAuthor && !isMod) {
-      return c.json({ ok: false, error: 'Confession not found or pending review' }, 404);
-    }
-  }
-
-  const [confessionDto] = await enrichConfessions([confession], currentUser?.id);
-
-  // Fetch comments
   const rawComments = await db
-    .select({
-      id: comments.id,
-      confessionId: comments.confessionId,
-      parentId: comments.parentId,
-      authorId: comments.authorId,
-      body: comments.body,
-      status: comments.status,
-      createdAt: comments.createdAt,
-      authorHandle: users.handle,
-      authorAvatarConfig: users.avatarConfig,
-    })
+    .select()
     .from(comments)
-    .innerJoin(users, eq(comments.authorId, users.id))
-    .where(and(eq(comments.confessionId, id), eq(comments.status, 'visible')))
+    .where(eq(comments.confessionId, confessionId))
     .orderBy(comments.createdAt);
 
-  const commentIds = rawComments.map((c) => c.id);
+  // Map author IDs to stable sequential aliases per confession thread
+  const authorAliasMap = new Map<string, number>();
+  let nextAliasNumber = 1;
 
-  // Fetch reactions on comments
-  const commentReactions = commentIds.length > 0
-    ? await db
-        .select({
-          targetId: reactions.targetId,
-          emoji: reactions.emoji,
-          userId: reactions.userId,
-        })
-        .from(reactions)
-        .where(
-          and(
-            eq(reactions.targetType, 'comment'),
-            inArray(reactions.targetId, commentIds),
-          ),
-        )
-    : [];
+  const dtos: CommentDto[] = rawComments.map((com) => {
+    const isOp = com.authorId === confession.authorId;
+    let aliasLabel = 'OP';
 
-  const commentReactionMap = new Map<string, ReactionSummary>();
-  for (const cid of commentIds) {
-    commentReactionMap.set(cid, createEmptyReactions());
-  }
-
-  for (const r of commentReactions) {
-    const cid = r.targetId;
-    const emoji = r.emoji as AllowedEmoji;
-    const map = commentReactionMap.get(cid);
-    if (map && map[emoji]) {
-      map[emoji].count += 1;
-      if (currentUser && r.userId === currentUser.id) {
-        map[emoji].reacted = true;
+    if (!isOp) {
+      if (!authorAliasMap.has(com.authorId)) {
+        authorAliasMap.set(com.authorId, nextAliasNumber++);
       }
+      aliasLabel = `Anon ${authorAliasMap.get(com.authorId)}`;
     }
-  }
 
-  // Build stable per-post anonymous alias map
-  const isMod = Boolean(currentUser && ['mod', 'admin'].includes(currentUser.role));
-  const aliasMap = new Map<string, string>(); // userId -> "Anon 1"
-  let anonCounter = 1;
-
-  for (const cm of rawComments) {
-    if (!aliasMap.has(cm.authorId)) {
-      if (cm.authorId === confession.authorId) {
-        aliasMap.set(cm.authorId, 'Author');
-      } else {
-        aliasMap.set(cm.authorId, `Anon ${anonCounter++}`);
-      }
-    }
-  }
-
-  // Build tree: top-level comments and 1-level nested replies
-  const topLevel: CommentDto[] = [];
-  const replyMap = new Map<string, CommentDto[]>();
-
-  for (const cm of rawComments) {
-    const isAuthorSelf = Boolean(currentUser && cm.authorId === currentUser.id && cm.authorId === confession.authorId);
-    const displayedHandle = isMod
-      ? `${aliasMap.get(cm.authorId)} (@${cm.authorHandle})`
-      : isAuthorSelf
-      ? 'Author'
-      : aliasMap.get(cm.authorId) || 'Anonymous';
-
-    const dto: CommentDto = {
-      id: cm.id,
-      confessionId: cm.confessionId,
-      parentId: cm.parentId,
-      authorHandle: displayedHandle,
-      authorAvatarSeed: 0,
-      body: cm.body,
-      status: cm.status,
-      reactions: commentReactionMap.get(cm.id) || createEmptyReactions(),
-      mine: Boolean(currentUser && cm.authorId === currentUser.id),
-      createdAt: cm.createdAt.toISOString(),
-      replies: [],
+    return {
+      id: com.id,
+      confessionId: com.confessionId,
+      parentId: com.parentId,
+      body: com.status === 'deleted' ? '[deleted]' : com.body,
+      aliasLabel,
+      isOp,
+      score: com.upvoteCount - com.downvoteCount,
+      userVote: 0,
+      status: com.status as any,
+      createdAt: com.createdAt.toISOString(),
     };
+  });
 
-    if (!cm.parentId) {
-      topLevel.push(dto);
-    } else {
-      if (!replyMap.has(cm.parentId)) {
-        replyMap.set(cm.parentId, []);
-      }
-      replyMap.get(cm.parentId)!.push(dto);
-    }
-  }
-
-  for (const tl of topLevel) {
-    tl.replies = replyMap.get(tl.id) || [];
-  }
-
-  const detail: ConfessionDetailDto = {
-    ...confessionDto!,
-    comments: topLevel,
-  };
-
-  return c.json({ ok: true, confession: detail });
-});
-
-/**
- * DELETE /api/confessions/:id
- * Author retraction / deletion anytime.
- */
-confessionsRouter.delete('/:id', requireAuth, async (c) => {
-  const id = c.req.param('id');
-  const currentUser = c.get('user')!;
-
-  const [confession] = await db
-    .select()
-    .from(confessions)
-    .where(eq(confessions.id, id))
-    .limit(1);
-
-  if (!confession) {
-    return c.json({ ok: false, error: 'Confession not found' }, 404);
-  }
-
-  const isAuthor = currentUser.id === confession.authorId;
-  const isMod = ['mod', 'admin'].includes(currentUser.role);
-  if (!isAuthor && !isMod) {
-    return c.json({ ok: false, error: 'Forbidden: You can only retract your own confession' }, 403);
-  }
-
-  await db.delete(confessions).where(eq(confessions.id, id));
-  return c.json({ ok: true, message: 'Confession retracted successfully' });
+  return c.json({ ok: true, comments: dtos });
 });
 
 /**
  * POST /api/confessions/:id/comments
- * Adds a comment (or 1-level reply) to an approved confession.
+ * Posts a threaded comment with alias numbering.
  */
-confessionsRouter.post('/:id/comments', requireAuth, async (c) => {
+confessionsRouter.post('/:id/comments', async (c) => {
   const confessionId = c.req.param('id');
   const user = c.get('user')!;
   const body = await c.req.json().catch(() => ({}));
+  const parsed = submitCommentSchema.safeParse(body);
 
-  const parsed = createCommentSchema.safeParse(body);
   if (!parsed.success) {
-    return c.json({ ok: false, error: parsed.error.issues[0]?.message || 'Invalid comment' }, 400);
+    return c.json({
+      ok: false,
+      error: { code: 'INVALID_COMMENT', message: parsed.error.issues[0]?.message || 'Invalid comment text' },
+    }, 422);
+  }
+
+  const { body: text, parentId } = parsed.data;
+
+  const modResult = await moderateText(text);
+  if (!modResult.allowed) {
+    return c.json({
+      ok: false,
+      error: { code: 'MODERATION_BLOCKED', message: modResult.reason || 'Comment violates community guidelines' },
+    }, 422);
   }
 
   const [confession] = await db
     .select()
     .from(confessions)
-    .where(and(eq(confessions.id, confessionId), eq(confessions.status, 'approved')))
+    .where(eq(confessions.id, confessionId))
     .limit(1);
 
   if (!confession) {
-    return c.json({ ok: false, error: 'Confession not found or not approved' }, 404);
+    return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Confession not found' } }, 404);
   }
 
-  const modCheck = await moderateText(parsed.data.body);
-  if (!modCheck.allowed) {
-    return c.json({ ok: false, error: modCheck.reason || 'Comment violates guidelines' }, 400);
-  }
+  const isOp = confession.authorId === user.id;
 
-  const [created] = await db
+  const [createdComment] = await db
     .insert(comments)
     .values({
       confessionId,
+      parentId: parentId || null,
       authorId: user.id,
-      parentId: parsed.data.parentId || null,
-      body: parsed.data.body,
+      body: text,
+      isOp,
+      upvoteCount: 0,
+      downvoteCount: 0,
       status: 'visible',
     })
     .returning();
 
-  // Increment confession comment count
   await db
     .update(confessions)
-    .set({
-      commentCount: sql`${confessions.commentCount} + 1`,
-      updatedAt: new Date(),
-    })
+    .set({ commentCount: sql`${confessions.commentCount} + 1` })
     .where(eq(confessions.id, confessionId));
 
-  const commentDto: CommentDto = {
-    id: created!.id,
-    confessionId: created!.confessionId,
-    parentId: created!.parentId,
-    authorHandle: user.handle,
-    authorAvatarSeed: 0,
-    body: created!.body,
-    status: created!.status,
-    reactions: createEmptyReactions(),
-    mine: true,
-    createdAt: created!.createdAt.toISOString(),
-    replies: [],
-  };
-
-  return c.json({ ok: true, comment: commentDto }, 201);
-});
-
-// ---------------------------------------------------------------------------
-// Unified Reactions Endpoint
-// POST /api/reactions
-// ---------------------------------------------------------------------------
-export const reactionsRouter = new Hono<AppEnv>();
-
-reactionsRouter.post('/', requireAuth, async (c) => {
-  const user = c.get('user')!;
-  const body = await c.req.json().catch(() => ({}));
-
-  const parsed = toggleTargetReactionSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ ok: false, error: 'Invalid reaction payload' }, 400);
-  }
-
-  const { targetType, targetId, emoji } = parsed.data;
-
-  // Check if existing reaction
-  const existing = await db
-    .select()
-    .from(reactions)
-    .where(
-      and(
-        eq(reactions.userId, user.id),
-        eq(reactions.targetType, targetType),
-        eq(reactions.targetId, targetId),
-        eq(reactions.emoji, emoji),
-      ),
-    )
-    .limit(1);
-
-  let delta = 1;
-  if (existing.length > 0 && existing[0]) {
-    await db.delete(reactions).where(eq(reactions.id, existing[0].id));
-    delta = -1;
-  } else {
-    await db.insert(reactions).values({
-      userId: user.id,
-      targetType,
-      targetId,
-      emoji,
-    });
-  }
-
-  // If confession, update reaction_count and score column
-  if (targetType === 'confession') {
-    await db
-      .update(confessions)
-      .set({
-        reactionCount: sql`GREATEST(0, ${confessions.reactionCount} + ${delta})`,
-        score: sql`GREATEST(0, ${confessions.score} + ${delta})`,
-        updatedAt: new Date(),
-      })
-      .where(eq(confessions.id, targetId));
-  }
-
-  // Build updated reaction summary for target
-  const allTargetReactions = await db
-    .select({
-      emoji: reactions.emoji,
-      userId: reactions.userId,
-    })
-    .from(reactions)
-    .where(
-      and(
-        eq(reactions.targetType, targetType),
-        eq(reactions.targetId, targetId),
-      ),
-    );
-
-  const summary = createEmptyReactions();
-  for (const r of allTargetReactions) {
-    const e = r.emoji as AllowedEmoji;
-    if (summary[e]) {
-      summary[e].count += 1;
-      if (r.userId === user.id) {
-        summary[e].reacted = true;
-      }
-    }
-  }
-
   return c.json({
     ok: true,
-    targetType,
-    targetId,
-    reactions: summary,
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Moderator Endpoints
-// /api/mod/confessions
-// ---------------------------------------------------------------------------
-export const modRouter = new Hono<AppEnv>();
-
-modRouter.use('*', requireAuth);
-modRouter.use('*', requireRole(['mod', 'admin']));
-
-/**
- * GET /api/mod/confessions/pending
- * Lists pending confessions for moderation review.
- */
-modRouter.get('/confessions/pending', async (c) => {
-  const pending = await db
-    .select({
-      id: confessions.id,
-      body: confessions.body,
-      status: confessions.status,
-      createdAt: confessions.createdAt,
-    })
-    .from(confessions)
-    .where(eq(confessions.status, 'pending'))
-    .orderBy(confessions.createdAt);
-
-  return c.json({
-    ok: true,
-    confessions: pending.map((p) => ({
-      id: p.id,
-      body: p.body,
-      status: p.status,
-      createdAt: p.createdAt.toISOString(),
-    })),
-  });
-});
-
-/**
- * POST /api/mod/confessions/:id/approve
- * Approves a pending confession, writes mod action audit, creates author notification, and broadcasts.
- */
-modRouter.post('/confessions/:id/approve', async (c) => {
-  const modUser = c.get('user')!;
-  const id = c.req.param('id');
-
-  const [confession] = await db
-    .select()
-    .from(confessions)
-    .where(eq(confessions.id, id))
-    .limit(1);
-
-  if (!confession) {
-    return c.json({ ok: false, error: 'Confession not found' }, 404);
-  }
-
-  const [updated] = await db
-    .update(confessions)
-    .set({
-      status: 'approved',
-      updatedAt: new Date(),
-    })
-    .where(eq(confessions.id, id))
-    .returning();
-
-  // 1. Audit log
-  await db.insert(modActions).values({
-    actorId: modUser.id,
-    action: 'approve_confession',
-    targetType: 'confession',
-    targetId: id,
-    note: 'Approved by moderator queue',
-  });
-
-  // 2. Create notification for the author without revealing identity to others
-  await db.insert(notifications).values({
-    userId: confession.authorId,
-    type: 'confession_approved',
-    payload: {
-      confessionId: id,
-      preview: confession.body.slice(0, 80),
-      message: 'Your confession was approved and is now live on campus.',
-    },
-  });
-
-  // 3. Broadcast to global stream
-  const [enriched] = await enrichConfessions([updated!]);
-  if (enriched) {
-    hub.broadcastGlobal({
-      type: 'message',
-      message: {
-        id: enriched.id,
-        roomId: '00000000-0000-0000-0000-000000000000',
-        roomSlug: 'confessions',
-        authorHandle: 'Anonymous Student',
-        authorAvatarSeed: 999,
-        body: enriched.body,
-        reactions: enriched.reactions,
-        status: 'visible',
-        mine: false,
-        createdAt: enriched.createdAt,
-      },
-    });
-  }
-
-  return c.json({
-    ok: true,
-    message: 'Confession approved.',
-    confession: enriched,
-  });
-});
-
-/**
- * POST /api/mod/confessions/:id/reject
- * Rejects a confession with reason, audits action, and creates notification.
- */
-modRouter.post('/confessions/:id/reject', async (c) => {
-  const modUser = c.get('user')!;
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-
-  const parsed = modRejectSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ ok: false, error: 'Rejection reason is required' }, 400);
-  }
-
-  const [confession] = await db
-    .select()
-    .from(confessions)
-    .where(eq(confessions.id, id))
-    .limit(1);
-
-  if (!confession) {
-    return c.json({ ok: false, error: 'Confession not found' }, 404);
-  }
-
-  await db
-    .update(confessions)
-    .set({
-      status: 'rejected',
-      updatedAt: new Date(),
-    })
-    .where(eq(confessions.id, id));
-
-  // Audit log
-  await db.insert(modActions).values({
-    actorId: modUser.id,
-    action: 'reject_confession',
-    targetType: 'confession',
-    targetId: id,
-    note: parsed.data.reason,
-  });
-
-  // Author notification
-  await db.insert(notifications).values({
-    userId: confession.authorId,
-    type: 'confession_rejected',
-    payload: {
-      confessionId: id,
-      reason: parsed.data.reason,
-      message: `Your confession could not be approved: ${parsed.data.reason}`,
-    },
-  });
-
-  return c.json({ ok: true, message: 'Confession rejected.' });
-});
-
-/**
- * GET /api/me/confessions
- * Returns author's own submitted confessions (including pending/rejected for status transparency).
- */
-export const userConfessionsRouter = new Hono<AppEnv>();
-
-userConfessionsRouter.get('/my-confessions', requireAuth, async (c) => {
-  const user = c.get('user')!;
-
-  const mySubmissions = await db
-    .select()
-    .from(confessions)
-    .where(eq(confessions.authorId, user.id))
-    .orderBy(desc(confessions.createdAt));
-
-  const dtos = await enrichConfessions(mySubmissions, user.id);
-
-  return c.json({
-    ok: true,
-    confessions: dtos,
+    commentId: createdComment!.id,
+    message: 'Comment posted successfully',
   });
 });

@@ -59,6 +59,7 @@ export const API_ENDPOINTS: ApiEndpointDef[] = [
   // Confessions
   { method: 'GET', path: '/api/confessions', description: 'Get public approved confessions stream', authRequired: true },
   { method: 'POST', path: '/api/confessions', description: 'Submit confession with anti-correlation delay', authRequired: true },
+  { method: 'POST', path: '/api/confessions/:id/vote', description: 'Upvote or downvote confession', authRequired: true },
   { method: 'DELETE', path: '/api/confessions/:id', description: 'Author retraction of confession', authRequired: true },
   { method: 'GET', path: '/api/confessions/:id/comments', description: 'Get anonymous comments on confession', authRequired: true },
   { method: 'POST', path: '/api/confessions/:id/comments', description: 'Post comment with stable alias', authRequired: true },

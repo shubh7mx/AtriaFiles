@@ -457,11 +457,17 @@ export const confessions = pgTable(
     authorId: uuid('author_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    targetName: varchar('target_name', { length: 32 }),
+    targetBranch: varchar('target_branch', { length: 32 }),
+    targetSection: varchar('target_section', { length: 8 }),
+    category: varchar('category', { length: 32 }).notNull().default('Wholesome'),
     body: text('body').notNull(),
     status: confessionStatusEnum('status').notNull().default('approved'),
     isShareable: boolean('is_shareable').notNull().default(true),
     isSelfHarm: boolean('is_self_harm').notNull().default(false),
     score: integer('score').notNull().default(0),
+    upvoteCount: integer('upvote_count').notNull().default(0),
+    downvoteCount: integer('downvote_count').notNull().default(0),
     commentCount: integer('comment_count').notNull().default(0),
     reactionCount: integer('reaction_count').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true })
@@ -483,6 +489,30 @@ export const confessions = pgTable(
 );
 
 // ---------------------------------------------------------------------------
+// 15b. Confession Votes (Reddit-Style Up/Down Votes)
+// ---------------------------------------------------------------------------
+export const confessionVotes = pgTable(
+  'confession_votes',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    confessionId: uuid('confession_id')
+      .notNull()
+      .references(() => confessions.id, { onDelete: 'cascade' }),
+    vote: smallint('vote').notNull(), // +1 up, -1 down
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex('confession_votes_user_confession_idx').on(table.userId, table.confessionId),
+    index('confession_votes_confession_idx').on(table.confessionId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // 16. Comments
 // ---------------------------------------------------------------------------
 export const comments = pgTable(
@@ -497,6 +527,10 @@ export const comments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     body: text('body').notNull(),
+    aliasNumber: integer('alias_number').notNull().default(1),
+    isOp: boolean('is_op').notNull().default(false),
+    upvoteCount: integer('upvote_count').notNull().default(0),
+    downvoteCount: integer('downvote_count').notNull().default(0),
     status: commentStatusEnum('status').notNull().default('visible'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -507,6 +541,29 @@ export const comments = pgTable(
     index('comments_parent_id_idx').on(table.parentId),
     index('comments_author_id_idx').on(table.authorId),
     index('comments_created_at_idx').on(table.createdAt),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// 16b. Comment Votes
+// ---------------------------------------------------------------------------
+export const commentVotes = pgTable(
+  'comment_votes',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    commentId: uuid('comment_id')
+      .notNull()
+      .references(() => comments.id, { onDelete: 'cascade' }),
+    vote: smallint('vote').notNull(), // +1 up, -1 down
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex('comment_votes_user_comment_idx').on(table.userId, table.commentId),
   ],
 );
 

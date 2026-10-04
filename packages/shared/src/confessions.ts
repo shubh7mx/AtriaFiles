@@ -1,100 +1,63 @@
 import { z } from 'zod';
-import { allowedEmojiSchema, reactionSummarySchema, type ReactionSummary } from './chat.js';
 
-export const createConfessionSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, 'Confession cannot be empty')
-    .max(1500, 'Confessions must be 1500 characters or fewer'),
-});
-export type CreateConfessionInput = z.infer<typeof createConfessionSchema>;
+export const CONFESSION_CATEGORIES = [
+  'Crush',
+  'Appreciation',
+  'Apology',
+  'Funny',
+  'Vent',
+  'Wholesome',
+  'Other',
+] as const;
 
-export const confessionDtoSchema = z.object({
-  id: z.string().uuid(),
-  body: z.string(),
-  status: z.enum(['pending', 'approved', 'rejected', 'hidden']),
-  score: z.number(),
-  commentCount: z.number(),
-  reactionCount: z.number(),
-  reactions: reactionSummarySchema,
-  isMine: z.boolean().optional(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-});
-export type ConfessionDto = z.infer<typeof confessionDtoSchema>;
+export type ConfessionCategory = (typeof CONFESSION_CATEGORIES)[number];
 
-export const confessionListResponseSchema = z.object({
-  ok: z.boolean(),
-  confessions: z.array(confessionDtoSchema),
-  nextCursor: z.string().nullable().optional(),
-  hasMore: z.boolean(),
+export interface ConfessionDto {
+  id: string;
+  sequentialId: number;
+  body: string;
+  category: string;
+  targetName?: string | undefined;
+  targetBranch?: string | undefined;
+  targetSection?: string | undefined;
+  forLabel?: string | undefined; // E.g., "For: Rahul · CSE · Sec A"
+  status: 'pending' | 'approved' | 'rejected' | 'archived';
+  score: number;
+  upvotes: number;
+  downvotes: number;
+  userVote: number; // +1 up, -1 down, 0 none
+  commentCount: number;
+  isSelfHarm: boolean;
+  createdAt: string;
+}
+
+export const submitConfessionSchema = z.object({
+  body: z.string().trim().min(20, 'Confession must be at least 20 characters').max(1500, 'Confession cannot exceed 1500 characters'),
+  category: z.string().trim().default('Wholesome'),
+  targetName: z.string().trim().min(2).max(30).optional(),
+  targetBranch: z.string().trim().max(32).optional(),
+  targetSection: z.string().trim().max(8).optional(),
 });
-export type ConfessionListResponse = z.infer<typeof confessionListResponseSchema>;
+
+export const voteConfessionSchema = z.object({
+  vote: z.union([z.literal(1), z.literal(-1), z.literal(0)]),
+});
 
 export interface CommentDto {
   id: string;
   confessionId: string;
   parentId: string | null;
-  authorHandle: string;
-  authorAvatarSeed: number;
   body: string;
-  status: 'visible' | 'hidden' | 'deleted';
-  reactions: ReactionSummary;
-  mine: boolean;
+  aliasLabel: string; // E.g., "OP", "Anon 1", "Anon 2"
+  isOp: boolean;
+  score: number;
+  userVote: number;
+  status: 'visible' | 'deleted' | 'hidden';
   createdAt: string;
-  replies?: CommentDto[] | undefined;
+  replies?: CommentDto[];
 }
 
-export const commentDtoSchema: z.ZodType<CommentDto> = z.lazy(() =>
-  z.object({
-    id: z.string().uuid(),
-    confessionId: z.string().uuid(),
-    parentId: z.string().uuid().nullable(),
-    authorHandle: z.string(),
-    authorAvatarSeed: z.number(),
-    body: z.string(),
-    status: z.enum(['visible', 'hidden', 'deleted']),
-    reactions: reactionSummarySchema,
-    mine: z.boolean(),
-    createdAt: z.string(),
-    replies: z.array(commentDtoSchema).optional(),
-  }),
-);
-
-export const confessionDetailDtoSchema = z.object({
-  id: z.string().uuid(),
-  body: z.string(),
-  status: z.enum(['pending', 'approved', 'rejected', 'hidden']),
-  score: z.number(),
-  commentCount: z.number(),
-  reactionCount: z.number(),
-  reactions: reactionSummarySchema,
-  isMine: z.boolean().optional(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  comments: z.array(commentDtoSchema),
+export const submitCommentSchema = z.object({
+  body: z.string().trim().min(1, 'Comment cannot be empty').max(800, 'Comment cannot exceed 800 characters'),
+  parentId: z.string().uuid().optional(),
 });
-export type ConfessionDetailDto = z.infer<typeof confessionDetailDtoSchema>;
-
-export const createCommentSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(1, 'Comment cannot be empty')
-    .max(500, 'Comment must be 500 characters or fewer'),
-  parentId: z.string().uuid().nullable().optional(),
-});
-export type CreateCommentInput = z.infer<typeof createCommentSchema>;
-
-export const toggleTargetReactionSchema = z.object({
-  targetType: z.enum(['message', 'confession', 'comment']),
-  targetId: z.string(),
-  emoji: allowedEmojiSchema,
-});
-export type ToggleTargetReactionInput = z.infer<typeof toggleTargetReactionSchema>;
-
-export const modRejectSchema = z.object({
-  reason: z.string().trim().min(1, 'Reason required').max(300),
-});
-export type ModRejectInput = z.infer<typeof modRejectSchema>;
