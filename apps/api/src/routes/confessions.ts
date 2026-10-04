@@ -10,6 +10,7 @@ import {
   submitConfessionSchema,
   submitCommentSchema,
   voteConfessionSchema,
+  getHotConfession,
   type ConfessionDto,
   type CommentDto,
 } from '@atrifiles/shared';
@@ -99,6 +100,62 @@ confessionsRouter.get('/', async (c) => {
   });
 
   return c.json({ ok: true, confessions: items });
+});
+
+/**
+ * GET /api/confessions/hot-single
+ * Returns the single hottest approved confession dynamically scored by engagement & recency.
+ */
+confessionsRouter.get('/hot-single', async (c) => {
+  const rows = await db
+    .select({
+      id: confessions.id,
+      sequentialId: confessions.sequentialId,
+      body: confessions.body,
+      category: confessions.category,
+      targetName: confessions.targetName,
+      targetBranch: confessions.targetBranch,
+      targetSection: confessions.targetSection,
+      status: confessions.status,
+      score: confessions.score,
+      upvoteCount: confessions.upvoteCount,
+      downvoteCount: confessions.downvoteCount,
+      commentCount: confessions.commentCount,
+      isSelfHarm: confessions.isSelfHarm,
+      createdAt: confessions.createdAt,
+    })
+    .from(confessions)
+    .where(eq(confessions.status, 'approved'))
+    .orderBy(desc(confessions.createdAt))
+    .limit(50);
+
+  if (rows.length === 0) {
+    return c.json({ ok: true, confession: null });
+  }
+
+  const items: ConfessionDto[] = rows.map((r) => ({
+    id: r.id,
+    sequentialId: Number(r.sequentialId),
+    body: r.body,
+    category: r.category,
+    targetName: r.targetName || undefined,
+    targetBranch: r.targetBranch || undefined,
+    targetSection: r.targetSection || undefined,
+    forLabel: r.targetName
+      ? `For: ${r.targetName}${r.targetBranch ? ` · ${r.targetBranch}` : ''}${r.targetSection ? ` · Sec ${r.targetSection}` : ''}`
+      : undefined,
+    status: r.status as any,
+    score: r.score,
+    upvotes: r.upvoteCount,
+    downvotes: r.downvoteCount,
+    userVote: 0,
+    commentCount: r.commentCount,
+    isSelfHarm: r.isSelfHarm,
+    createdAt: r.createdAt.toISOString(),
+  }));
+
+  const hottest = getHotConfession(items);
+  return c.json({ ok: true, confession: hottest });
 });
 
 /**

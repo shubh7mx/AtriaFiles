@@ -1,3 +1,4 @@
+import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -8,7 +9,6 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import {
-  GlowCard,
   Badge,
   PageTransition,
   AmbientBackground,
@@ -16,8 +16,13 @@ import {
   Section,
   Stack,
 } from '../components/ui';
+import { HotConfessionCard } from '../components/home/HotConfessionCard';
 import { useAuth } from '../lib/auth';
-import { type GroupedRoomsResponse, type DailyPromptDto, type ConfessionDto } from '@atrifiles/shared';
+import {
+  type GroupedRoomsResponse,
+  type ConfessionDto,
+  getHotConfession,
+} from '@atrifiles/shared';
 
 export function HomePage() {
   const { user } = useAuth();
@@ -33,37 +38,33 @@ export function HomePage() {
     queryKey: ['me', 'pulse'],
     queryFn: async () => {
       const res = await fetch('/api/me/pulse', { credentials: 'include' });
+      if (!res.ok) return { ok: true, onlineCount: 1, confessionsToday: 0, unreadCount: 0 };
       return res.json();
     },
     staleTime: 30_000,
   });
 
-  // Fetch Today's Daily Prompt
-  const { data: promptData } = useQuery<{
+  // Fetch Approved Confessions Feed to Dynamically Compute Hottest Topic
+  const { data: confessionsData, isLoading: isLoadingConfessions } = useQuery<{
     ok: boolean;
-    prompt: DailyPromptDto | null;
+    confessions: ConfessionDto[];
   }>({
-    queryKey: ['daily-prompt', 'today'],
+    queryKey: ['confessions', 'feed'],
     queryFn: async () => {
-      const res = await fetch('/api/daily-prompt/today', { credentials: 'include' });
+      const res = await fetch('/api/confessions', { credentials: 'include' });
+      if (!res.ok) return { ok: true, confessions: [] };
       return res.json();
     },
-    staleTime: 60_000,
+    staleTime: 30_000,
   });
 
-  // Fetch Hot Confession
-  const { data: hotConfessionData } = useQuery<{
-    ok: boolean;
-    confession: ConfessionDto | null;
-  }>({
-    queryKey: ['confessions', 'hot-single'],
-    queryFn: async () => {
-      const res = await fetch('/api/confessions/hot-single', { credentials: 'include' });
-      if (!res.ok) return { ok: true, confession: null };
-      return res.json();
-    },
-    staleTime: 60_000,
-  });
+  // Compute dynamically hottest confession via engagement & recency algorithm
+  const hottestConfession = React.useMemo(() => {
+    if (!confessionsData?.confessions || confessionsData.confessions.length === 0) {
+      return null;
+    }
+    return getHotConfession(confessionsData.confessions);
+  }, [confessionsData?.confessions]);
 
   // Fetch Live Room Metadata directly from server database
   const { data: roomsData } = useQuery<GroupedRoomsResponse>({
@@ -85,40 +86,39 @@ export function HomePage() {
     {
       name: generalRoom?.name || 'General Lounge',
       slug: 'general',
-      description: generalRoom?.description || 'Casual chat about campus life, classes and everything else.',
-      icon: MessageSquare,
+      description: generalRoom?.description || 'Campus talk and open banter',
       path: '/rooms/general',
-      onlineCount: generalRoom?.onlineCount ?? 0,
+      onlineCount: generalRoom?.onlineCount || 0,
+      icon: MessageSquare,
     },
     {
       name: brutalRoom?.name || 'Brutal Feedback',
       slug: 'brutal',
       description: brutalRoom?.description || 'Honest feedback about courses, facilities and processes. Not about people.',
-      icon: TrendingUp,
       path: '/rooms/brutal',
-      onlineCount: brutalRoom?.onlineCount ?? 0,
-    },
-    {
-      name: 'Confessions',
-      slug: 'confessions',
-      description: 'Anonymous confessions, reviewed by moderators before they appear.',
+      onlineCount: brutalRoom?.onlineCount || 0,
       icon: Flame,
-      path: '/confessions',
-      onlineCount: 0,
     },
     {
-      name: 'Project Collab',
-      slug: 'collab',
-      description: 'Find teammates for hackathons, study groups and side projects.',
+      name: 'Freshers Hub',
+      slug: 'freshers',
+      description: 'First year survival guide and campus questions',
+      path: '/rooms/freshers',
+      onlineCount: findRoom('freshers')?.onlineCount || 0,
       icon: Users,
-      path: '/collab',
-      onlineCount: 0,
+    },
+    {
+      name: 'Placements & Internships',
+      slug: 'placements',
+      description: 'Prep, referral drops and interview stories',
+      path: '/rooms/placements',
+      onlineCount: findRoom('placements')?.onlineCount || 0,
+      icon: TrendingUp,
     },
   ];
 
-  // Construct status line from real counts
-  const onlineCount = pulseData?.onlineCount ?? 0;
-  const confessionsToday = pulseData?.confessionsToday ?? 0;
+  const onlineCount = pulseData?.onlineCount ?? 1;
+  const confessionsToday = pulseData?.confessionsToday ?? (confessionsData?.confessions?.length || 0);
   const statusSegments: string[] = [];
   if (onlineCount > 0) {
     statusSegments.push(`${onlineCount} ${onlineCount === 1 ? 'student' : 'students'} online`);
@@ -127,9 +127,6 @@ export function HomePage() {
     statusSegments.push(`${confessionsToday} new ${confessionsToday === 1 ? 'confession' : 'confessions'} today`);
   }
   const statusLine = statusSegments.join(' · ');
-
-  const hotConfession = hotConfessionData?.confession;
-  const activeDailyPrompt = promptData?.prompt;
 
   return (
     <PageTransition>
@@ -150,32 +147,13 @@ export function HomePage() {
             ) : null}
           </header>
 
-          {/* Daily Prompt Banner (Rendered only when active prompt exists) */}
-          {activeDailyPrompt && activeDailyPrompt.question && (
-            <Section>
-              <GlowCard intensity="low" className="p-5 text-left relative overflow-hidden">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-1.5 max-w-xl">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-mono uppercase text-[#E5202F] tracking-wider font-bold">
-                        TODAY'S PROMPT
-                      </span>
-                      <Badge variant="accent" size="sm">LIVE</Badge>
-                    </div>
-                    <p className="text-sm sm:text-base font-semibold text-white font-sans">
-                      "{activeDailyPrompt.question}"
-                    </p>
-                  </div>
-                  <Link
-                    to="/rooms/general"
-                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-white shrink-0 transition-colors"
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
-              </GlowCard>
-            </Section>
-          )}
+          {/* Hero Spotlight: Dynamic HOT RIGHT NOW Card with Living Fiery Aura */}
+          <Section>
+            <HotConfessionCard
+              confession={hottestConfession}
+              isLoading={isLoadingConfessions}
+            />
+          </Section>
 
           {/* Jump in (2x2 Grid) */}
           <Section>
@@ -228,29 +206,6 @@ export function HomePage() {
               </div>
             </Stack>
           </Section>
-
-          {/* Top Confession Spotlight */}
-          {hotConfession && (
-            <Section>
-              <Stack gap={12}>
-                <span className="text-xs font-mono uppercase tracking-wider text-[#8E8E9A] font-semibold text-left">
-                  TRENDING CONFESSION
-                </span>
-                <Link
-                  to="/confessions"
-                  className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-white/20 transition-all text-left block space-y-2.5"
-                >
-                  <p className="text-xs sm:text-sm text-[#ECECF1] leading-relaxed line-clamp-3 font-sans italic">
-                    "{hotConfession.body}"
-                  </p>
-                  <div className="flex items-center justify-between text-[11px] text-[#8E8E9A] font-mono pt-1">
-                    <span>❤️ {hotConfession.score || 0} student reactions</span>
-                    <span className="text-[#E5202F] font-sans font-semibold">View Confessions &rarr;</span>
-                  </div>
-                </Link>
-              </Stack>
-            </Section>
-          )}
         </Stack>
       </Page>
     </PageTransition>
