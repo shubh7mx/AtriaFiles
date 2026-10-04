@@ -45,6 +45,7 @@
     "deploy:verify": "tsx scripts/deploy-verify.ts",
     "accept": "tsx scripts/accept.ts",
     "accept:confessions": "tsx scripts/accept-confessions.ts",
+    "accept:collab": "tsx scripts/accept-collab.ts",
     "verify:all": "tsx scripts/verify-all.ts",
     "scope": "tsx scripts/check-scope.ts",
     "qa:visual": "playwright test scripts/visual-regression.test.ts",

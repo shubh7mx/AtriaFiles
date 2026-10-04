@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import {
   Plus,
   Inbox,
-  ShieldCheck,
   Check,
   Briefcase,
 } from 'lucide-react';
@@ -23,6 +23,7 @@ import {
   Tabs,
   Avatar,
 } from '../components/ui';
+import { FormField, ChipInput, Notice } from '../components/ui/FormControls';
 import {
   COLLAB_CATEGORIES,
   COLLAB_MEETING_MODES,
@@ -31,8 +32,18 @@ import {
   type CollabRequestDto,
 } from '@atrifiles/shared';
 
+const CAMPUS_BRANCHES = [
+  'Computer Science',
+  'Information Science',
+  'Electronics & Comm',
+  'Mechanical',
+  'Civil',
+  'AI & ML',
+] as const;
+
 export function CollabPage() {
   const toast = useToast();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<'explore' | 'my-projects'>('explore');
@@ -45,8 +56,8 @@ export function CollabPage() {
   // Profile Form State
   const [profileName, setProfileName] = useState('');
   const [profileSemester, setProfileSemester] = useState(1);
-  const [profileBranch, setProfileBranch] = useState('Computer Science');
-  const [profileSkillsText, setProfileSkillsText] = useState('');
+  const [profileBranch, setProfileBranch] = useState<string>(CAMPUS_BRANCHES[0]);
+  const [profileSkills, setProfileSkills] = useState<string[]>([]);
   const [profileSafetyAck, setProfileSafetyAck] = useState(false);
 
   // Post Form State
@@ -55,10 +66,13 @@ export function CollabPage() {
   const [postCategory, setPostCategory] = useState<string>(COLLAB_CATEGORIES[0]);
   const [postMeetingMode, setPostMeetingMode] = useState<string>(COLLAB_MEETING_MODES[0]);
   const [postSemester, setPostSemester] = useState(1);
-  const [postBranch, setPostBranch] = useState('Computer Science');
-  const [postTagsText, setPostTagsText] = useState('');
+  const [postBranch, setPostBranch] = useState<string>(CAMPUS_BRANCHES[0]);
+  const [postTags, setPostTags] = useState<string[]>([]);
   const [postSpots, setPostSpots] = useState(3);
   const [postDeadlineDays] = useState(30);
+
+  // Filter & Search states
+  const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   // 1. Fetch Separate Collab Profile
   const { data: profileData } = useQuery<{ ok: boolean; profile: CollabProfileDto | null }>({
@@ -67,6 +81,7 @@ export function CollabPage() {
       const res = await fetch('/api/collab/profile', { credentials: 'include' });
       return res.json();
     },
+    staleTime: 60_000,
   });
 
   const myProfile = profileData?.profile;
@@ -78,7 +93,7 @@ export function CollabPage() {
       const res = await fetch('/api/collab/posts', { credentials: 'include' });
       return res.json();
     },
-    refetchInterval: 10_000,
+    refetchInterval: 5_000,
   });
 
   // 3. Fetch Host Requests
@@ -95,16 +110,15 @@ export function CollabPage() {
   // Mutations
   const createProfileMutation = useMutation({
     mutationFn: async () => {
-      const skills = profileSkillsText.split(',').map((s) => s.trim()).filter(Boolean);
       const res = await fetch('/api/collab/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          displayName: profileName,
+          displayName: profileName.trim(),
           semester: profileSemester,
           branch: profileBranch,
-          skills,
+          skills: profileSkills,
         }),
       });
       const data = await res.json();
@@ -112,7 +126,7 @@ export function CollabPage() {
       return data;
     },
     onSuccess: () => {
-      toast.success('Collab Profile Created', 'Your separate project identity is active.');
+      toast.success('Collab Identity Active', 'Your separate project profile is ready.');
       setIsProfileModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['collab', 'profile'] });
     },
@@ -123,19 +137,18 @@ export function CollabPage() {
 
   const createPostMutation = useMutation({
     mutationFn: async () => {
-      const tags = postTagsText.split(',').map((s) => s.trim()).filter(Boolean);
       const res = await fetch('/api/collab/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
-          title: postTitle,
-          description: postDescription,
+          title: postTitle.trim(),
+          description: postDescription.trim(),
           category: postCategory,
           meetingMode: postMeetingMode,
           semester: postSemester,
           branch: postBranch,
-          tags,
+          tags: postTags,
           spotsTotal: postSpots,
           deadlineDays: postDeadlineDays,
         }),
@@ -144,12 +157,16 @@ export function CollabPage() {
       if (!res.ok) throw new Error(data.error || 'Failed to publish post');
       return data;
     },
-    onSuccess: () => {
-      toast.success('Project Published', 'Your collab post is live.');
+    onSuccess: (data) => {
+      toast.success('Project Published', 'Your squad project is live.');
       setIsCreateModalOpen(false);
       setPostTitle('');
       setPostDescription('');
+      setPostTags([]);
       queryClient.invalidateQueries({ queryKey: ['collab', 'posts'] });
+      if (data.threadRoomSlug) {
+        navigate(`/rooms/${data.threadRoomSlug}`);
+      }
     },
     onError: (err: any) => {
       toast.danger('Post Error', err.message);
@@ -163,7 +180,7 @@ export function CollabPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ note: requestNote }),
+        body: JSON.stringify({ note: requestNote.trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to submit request');
@@ -220,7 +237,10 @@ export function CollabPage() {
 
   const allPosts = postsData?.posts || [];
   const myCreatedPosts = allPosts.filter((p) => p.isCreator);
-  const displayedPosts = activeTab === 'explore' ? allPosts : myCreatedPosts;
+  const filteredPosts = (activeTab === 'explore' ? allPosts : myCreatedPosts).filter((p) => {
+    if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
+    return true;
+  });
 
   return (
     <PageTransition>
@@ -234,6 +254,7 @@ export function CollabPage() {
               <Button
                 variant="primary"
                 size="sm"
+                data-testid="collab-create-trigger"
                 leftIcon={<Plus className="w-4 h-4" />}
                 onClick={handleStartPost}
                 className="shadow-[0_0_16px_rgba(229,32,47,0.35)]"
@@ -243,7 +264,7 @@ export function CollabPage() {
             }
           />
 
-          {/* Segmented Tabs */}
+          {/* Segmented Tabs: Explore vs My Projects */}
           <Tabs
             items={[
               { id: 'explore', label: 'Explore Projects', badge: allPosts.length },
@@ -252,6 +273,24 @@ export function CollabPage() {
             activeId={activeTab}
             onChange={(id) => setActiveTab(id as any)}
           />
+
+          {/* Category Filter Chips */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 custom-thin-scrollbar">
+            {['All', ...COLLAB_CATEGORIES].map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-medium border whitespace-nowrap transition-all cursor-pointer ${
+                  selectedCategory === cat
+                    ? 'bg-white/10 border-white/20 text-white font-semibold'
+                    : 'bg-white/[0.02] border-white/5 text-[#8E8E9A] hover:text-white'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
 
           {/* Project Cards Grid */}
           <Section>
@@ -263,7 +302,7 @@ export function CollabPage() {
                   </GlowCard>
                 ))}
               </div>
-            ) : displayedPosts.length === 0 ? (
+            ) : filteredPosts.length === 0 ? (
               <GlowCard intensity="low" className="p-12 text-center space-y-3">
                 <Briefcase className="w-10 h-10 text-[#8E8E9A]/40 mx-auto" />
                 <h3 className="text-sm font-bold text-white font-sans">No projects match</h3>
@@ -276,7 +315,7 @@ export function CollabPage() {
               </GlowCard>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {displayedPosts.map((post) => (
+                {filteredPosts.map((post) => (
                   <GlowCard
                     key={post.id}
                     intensity="low"
@@ -321,15 +360,17 @@ export function CollabPage() {
                       </span>
 
                       {post.isCreator ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          leftIcon={<Inbox className="w-3.5 h-3.5" />}
-                          onClick={() => setActiveRequestsPostId(post.id)}
-                          className="text-xs shrink-0"
-                        >
-                          Requests
-                        </Button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<Inbox className="w-3.5 h-3.5" />}
+                            onClick={() => setActiveRequestsPostId(post.id)}
+                            className="text-xs"
+                          >
+                            Requests
+                          </Button>
+                        </div>
                       ) : post.hasRequested ? (
                         <Button variant="ghost" size="sm" disabled className="text-xs text-[#8E8E9A] shrink-0">
                           Pending
@@ -358,6 +399,7 @@ export function CollabPage() {
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
         title="Collab Identity Setup"
+        description="Separate project identity. Teammates only see this name."
       >
         <form
           onSubmit={(e) => {
@@ -366,34 +408,30 @@ export function CollabPage() {
           }}
           className="space-y-4 text-left font-sans"
         >
-          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1 text-xs">
-            <div className="flex items-center gap-1.5 font-bold text-[#FFD60A]">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Separate Project Identity</span>
-            </div>
-            <p className="text-[#8E8E9A] leading-relaxed">
-              Your collab profile is separate from your AtriaFiles username. Teammates only see this display name.
-            </p>
-          </div>
+          <Notice variant="neutral" title="Privacy-Safe Project Identity">
+            Your collab profile is completely decoupled from your AtriaFiles account. Teammates never see your AtriaFiles handle.
+          </Notice>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Display Name</label>
+          <FormField
+            label="Display Name"
+            required
+            helperText="2 to 24 characters. Letters, numbers, and spaces only."
+          >
             <Input
               placeholder="e.g. Alex, Rahul, or Nickname"
               value={profileName}
-              onChange={(e) => setProfileName(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setProfileName(e.target.value)}
               required
               maxLength={24}
             />
-          </div>
+          </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Semester</label>
+            <FormField label="Semester" required>
               <select
                 value={profileSemester}
-                onChange={(e) => setProfileSemester(Number(e.target.value))}
-                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm font-sans"
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setProfileSemester(Number(e.target.value))}
+                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
               >
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
                   <option key={s} value={s} className="bg-[#121218]">
@@ -401,27 +439,31 @@ export function CollabPage() {
                   </option>
                 ))}
               </select>
-            </div>
+            </FormField>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Branch</label>
-              <Input
-                placeholder="e.g. CSE, ISE, ECE"
+            <FormField label="Branch" required>
+              <select
                 value={profileBranch}
-                onChange={(e) => setProfileBranch(e.target.value)}
-                required
-              />
-            </div>
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setProfileBranch(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
+              >
+                {CAMPUS_BRANCHES.map((b) => (
+                  <option key={b} value={b} className="bg-[#121218]">
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </FormField>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Skills (Comma-separated)</label>
-            <Input
-              placeholder="e.g. React, Python, UI Design, Figma"
-              value={profileSkillsText}
-              onChange={(e) => setProfileSkillsText(e.target.value)}
+          <FormField label="Skills" optional helperText="Add up to 6 skills (press Enter or comma)">
+            <ChipInput
+              tags={profileSkills}
+              onChange={setProfileSkills}
+              placeholder="e.g. React, Python, UI Design"
+              maxTags={6}
             />
-          </div>
+          </FormField>
 
           <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white/[0.02] border border-white/10 cursor-pointer">
             <input
@@ -431,7 +473,7 @@ export function CollabPage() {
               className="mt-0.5"
             />
             <span className="text-xs text-[#ECECF1] leading-relaxed">
-              I understand that meeting in person should always be in public campus areas and teammates only see my collab name.
+              I understand that meeting in person should always be in public campus areas.
             </span>
           </label>
 
@@ -439,11 +481,11 @@ export function CollabPage() {
             type="submit"
             variant="primary"
             size="lg"
-            disabled={!profileSafetyAck || !profileName || createProfileMutation.isPending}
+            disabled={!profileSafetyAck || !profileName.trim() || createProfileMutation.isPending}
             isLoading={createProfileMutation.isPending}
             className="w-full shadow-[0_0_16px_rgba(229,32,47,0.35)]"
           >
-            Create Collab Identity
+            Save Collab Identity
           </Button>
         </form>
       </SheetModal>
@@ -453,6 +495,7 @@ export function CollabPage() {
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         title="Post a Project Listing"
+        description="Recruit teammates for hackathons, side projects, and study squads."
       >
         <form
           onSubmit={(e) => {
@@ -461,24 +504,22 @@ export function CollabPage() {
           }}
           className="space-y-4 text-left font-sans"
         >
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Project Title</label>
+          <FormField label="Project Title" required>
             <Input
               placeholder="e.g. Smart Campus Navigation App"
               value={postTitle}
-              onChange={(e) => setPostTitle(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPostTitle(e.target.value)}
               required
               maxLength={80}
             />
-          </div>
+          </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Category</label>
+            <FormField label="Category" required>
               <select
                 value={postCategory}
-                onChange={(e) => setPostCategory(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm font-sans"
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPostCategory(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
               >
                 {COLLAB_CATEGORIES.map((c) => (
                   <option key={c} value={c} className="bg-[#121218]">
@@ -486,14 +527,13 @@ export function CollabPage() {
                   </option>
                 ))}
               </select>
-            </div>
+            </FormField>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Meeting Mode</label>
+            <FormField label="Meeting Mode" required>
               <select
                 value={postMeetingMode}
-                onChange={(e) => setPostMeetingMode(e.target.value)}
-                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm font-sans"
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPostMeetingMode(e.target.value)}
+                className="w-full h-11 px-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans"
               >
                 {COLLAB_MEETING_MODES.map((m) => (
                   <option key={m} value={m} className="bg-[#121218]">
@@ -501,49 +541,47 @@ export function CollabPage() {
                   </option>
                 ))}
               </select>
-            </div>
+            </FormField>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Description &amp; Deliverables</label>
+          <FormField label="Description & Deliverables" required>
             <Textarea
               rows={4}
-              placeholder="Explain project goals, what teammates will build, and what skills are helpful."
+              placeholder="Explain project goals, deliverables, and what teammates will build together."
               value={postDescription}
-              onChange={(e) => setPostDescription(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setPostDescription(e.target.value)}
               required
               maxLength={1000}
             />
-          </div>
+          </FormField>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Squad Size (Spots)</label>
+            <FormField label="Squad Size (Spots)" required>
               <Input
                 type="number"
                 min={1}
                 max={10}
                 value={postSpots}
-                onChange={(e) => setPostSpots(Number(e.target.value))}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPostSpots(Number(e.target.value))}
                 required
               />
-            </div>
+            </FormField>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">Skills Needed (Tags)</label>
-              <Input
-                placeholder="e.g. Flutter, Node.js"
-                value={postTagsText}
-                onChange={(e) => setPostTagsText(e.target.value)}
+            <FormField label="Required Skills" optional>
+              <ChipInput
+                tags={postTags}
+                onChange={setPostTags}
+                placeholder="e.g. Flutter, ROS"
+                maxTags={5}
               />
-            </div>
+            </FormField>
           </div>
 
           <Button
             type="submit"
             variant="primary"
             size="lg"
-            disabled={!postTitle || !postDescription || createPostMutation.isPending}
+            disabled={!postTitle.trim() || !postDescription.trim() || createPostMutation.isPending}
             isLoading={createPostMutation.isPending}
             className="w-full shadow-[0_0_16px_rgba(229,32,47,0.35)]"
           >
@@ -559,27 +597,19 @@ export function CollabPage() {
         title="Request to Join Squad"
       >
         <div className="space-y-4 text-left font-sans">
-          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-1 text-xs">
-            <span className="text-white font-bold block">
-              You will appear as: {myProfile?.displayName || 'Student'}, Sem {myProfile?.semester} · {myProfile?.branch}
-            </span>
-            <span className="text-[#8E8E9A] block">
-              Your real handle and AtriaFiles profile remain 100% hidden.
-            </span>
-          </div>
+          <Notice variant="neutral" title="Shared Details">
+            You will appear as: <strong className="text-white">{myProfile?.displayName || 'Student'}</strong>, Sem {myProfile?.semester} &bull; {myProfile?.branch}. Your AtriaFiles username remains hidden.
+          </Notice>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono uppercase text-[#8E8E9A] font-semibold">
-              Note to Host (Optional, max 200 chars)
-            </label>
+          <FormField label="Note to Host" optional helperText="Share relevant experience or what part you want to build (max 200 chars).">
             <Textarea
               rows={3}
-              placeholder="Share what part of the project you'd like to work on or relevant experience."
+              placeholder="e.g. I have experience with ROS and would love to handle drone telemetry."
               value={requestNote}
-              onChange={(e) => setRequestNote(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setRequestNote(e.target.value)}
               maxLength={200}
             />
-          </div>
+          </FormField>
 
           <Button
             variant="primary"
