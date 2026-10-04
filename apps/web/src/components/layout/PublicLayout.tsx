@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Disclaimer } from '../ui/Disclaimer';
 import { Button } from '../ui/Button';
 
@@ -9,6 +9,8 @@ export interface PublicLayoutProps {
 
 export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
   const [isScrolled, setIsScrolled] = useState(false);
+  const location = useLocation();
+  const isLanding = location.pathname === '/';
 
   useEffect(() => {
     const handleScroll = () => {
@@ -18,9 +20,18 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  if (isLanding) {
+    // Landing page manages its own floating pill navbar and glass footer
+    return (
+      <div className="w-full min-h-screen bg-[#07070A] text-[#ECECF1] relative select-text">
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div className="w-full min-h-dvh flex flex-col justify-between bg-[#07070A] text-[#ECECF1] relative select-text overflow-x-hidden">
-      {/* 1. Universal Sticky Public Header */}
+      {/* 1. Universal Sticky Public Header (for Legal / Auth / Info pages) */}
       <header
         className={`fixed top-0 left-0 right-0 z-40 h-14 md:h-16 transition-all duration-200 ${
           isScrolled
@@ -38,16 +49,18 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
               alt="AtriaFiles Logo"
               className="w-8 h-8 object-contain"
             />
-            <span>AtriaFiles</span>
+            <span>
+              AtriaFiles<span className="text-[#E5202F]">_</span>
+            </span>
           </Link>
 
           {/* Desktop Nav Links in plain sans */}
           <nav
             aria-label="Public Navigation"
-            className="hidden md:flex items-center gap-6 text-xs font-sans font-semibold uppercase tracking-[0.06em] text-[#8E8E9A]"
+            className="hidden md:flex items-center gap-6 text-sm text-[#8E8E9A] font-sans"
           >
-            <a href="/#what-is-inside" className="hover:text-white transition-colors">
-              What's inside
+            <a href="/#files" className="hover:text-white transition-colors">
+              What&apos;s inside
             </a>
             <a href="/#how-it-works" className="hover:text-white transition-colors">
               How it works
@@ -85,7 +98,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
                 alt="AtriaFiles Logo"
                 className="w-5 h-5 object-contain"
               />
-              <span>AtriaFiles</span>
+              <span>
+                AtriaFiles<span className="text-[#E5202F]">_</span>
+              </span>
             </Link>
             <div className="flex items-center gap-6 flex-wrap justify-center font-sans">
               <Link to="/rules" className="hover:text-white transition-colors">
@@ -109,14 +124,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
             </div>
           </div>
 
-          {/* Mandatory Non-Affiliation Disclaimer */}
-          <div className="w-full text-left">
-            <Disclaimer variant="full" />
-          </div>
-
-          <div className="text-[11px] font-sans text-[#63636E]">
-            <span>AtriaFiles Network &copy; {new Date().getFullYear()}</span>
-          </div>
+          <Disclaimer />
         </div>
       </footer>
     </div>

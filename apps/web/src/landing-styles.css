@@ -212,10 +212,65 @@
   stroke-dashoffset: 0;
 }
 
-/* 7. Blinking Caret & Typewriter */
+/* 7. Blinking Caret & Broken Neon Flicker */
 @keyframes landingCaretBlink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
+}
+
+@keyframes neonFlicker {
+  0%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 12px rgba(255, 68, 85, 0.9));
+  }
+  3% {
+    opacity: 0.25;
+    filter: none;
+  }
+  6% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px rgba(255, 68, 85, 0.9));
+  }
+  7% {
+    opacity: 0.1;
+    filter: none;
+  }
+  9% {
+    opacity: 0.9;
+    filter: drop-shadow(0 0 10px rgba(255, 68, 85, 0.7));
+  }
+  11% {
+    opacity: 0.3;
+    filter: none;
+  }
+  13% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px rgba(255, 68, 85, 0.9));
+  }
+  48% {
+    opacity: 1;
+    filter: drop-shadow(0 0 12px rgba(255, 68, 85, 0.8));
+  }
+  50% {
+    opacity: 0.4;
+    filter: none;
+  }
+  52% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px rgba(255, 68, 85, 0.9));
+  }
+  72% {
+    opacity: 1;
+    filter: drop-shadow(0 0 12px rgba(255, 68, 85, 0.85));
+  }
+  74% {
+    opacity: 0.2;
+    filter: none;
+  }
+  76% {
+    opacity: 1;
+    filter: drop-shadow(0 0 14px rgba(255, 68, 85, 0.9));
+  }
 }
 
 .landing-caret {
