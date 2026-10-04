@@ -97,8 +97,8 @@ export function AdminLaunchBoard() {
     },
     {
       key: 'voice_teaser_enabled',
-      title: 'Voice Rooms Coming Soon Teaser',
-      description: 'Displays a subtle coming soon indicator on the rooms page when voice is off.',
+      title: 'Voice Rooms Teaser Banner',
+      description: 'Displays a subtle teaser indicator on the rooms page when voice is off.',
       icon: Radio,
       recommended: false,
     },
