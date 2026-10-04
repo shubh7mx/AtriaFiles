@@ -62,6 +62,7 @@ async function runAcceptanceSuite(runNumber: number) {
   try {
     // 1. Author posts confession with is_test = true
     console.log(`[1/10] Author submitting test confession...`);
+    const randomTag = Math.random().toString(36).substring(2, 9);
     const postRes = await fetch(`${BASE_URL}/api/confessions`, {
       method: 'POST',
       headers: {
@@ -69,7 +70,7 @@ async function runAcceptanceSuite(runNumber: number) {
         Cookie: authorCookie,
       },
       body: JSON.stringify({
-        body: `Test confession for v2 acceptance ${Date.now()}`,
+        body: `Test confession for v2 acceptance evaluation with tag ${randomTag}`,
         category: 'Wholesome',
         isTest: true,
       }),

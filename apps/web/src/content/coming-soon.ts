@@ -10,4 +10,9 @@ export const COMING_SOON_REGISTRY: Record<string, ComingSoonFeature> = {
     label: 'Voice calls (coming soon)',
     tooltip: 'Voice calls are coming soon',
   },
+  voice_teaser: {
+    id: 'voice_teaser',
+    label: 'Voice rooms are coming soon',
+    tooltip: 'Voice rooms are coming soon',
+  },
 };

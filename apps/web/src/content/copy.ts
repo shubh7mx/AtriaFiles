@@ -43,6 +43,17 @@ export const COPY = {
   },
 
   rooms: {
+    eyebrow: 'CAMPUS SPACES',
+    // Text only (voice & stages off)
+    textOnlyTitle: 'Rooms',
+    textOnlyDescription: 'Chat rooms and boards for the campus.',
+    // Voice on, stages off
+    voiceTitle: 'Rooms & Voice',
+    voiceDescription: 'Chat rooms, boards, and live voice channels for the campus.',
+    // Stages on
+    stagesTitle: 'Rooms & Stages',
+    stagesDescription: 'Chat rooms, boards, live voice channels, and scheduled audio stages.',
+
     general: 'General Lounge',
     brutal: 'Brutal Feedback',
     confessions: 'Confessions',

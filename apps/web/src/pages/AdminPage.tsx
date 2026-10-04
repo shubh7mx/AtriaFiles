@@ -529,7 +529,7 @@ export function AdminPage() {
                       <Stack gap={8}>
                         <Cluster justify="between" align="center">
                           <Text variant="title-sm" weight="semibold" className="text-white">
-                            #{r.name}
+                            {r.name}
                           </Text>
                           <Badge
                             variant={
@@ -668,7 +668,7 @@ export function AdminPage() {
                       <Stack gap={8}>
                         <Cluster justify="between" align="center">
                           <Text variant="title-sm" weight="semibold" className="text-white">
-                            #{r.name}
+                            {r.name}
                           </Text>
                           <Badge variant="neutral" size="sm">
                             {r.category}

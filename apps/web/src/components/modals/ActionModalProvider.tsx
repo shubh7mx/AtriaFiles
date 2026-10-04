@@ -142,14 +142,34 @@ export function ActionModalProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  const handleRoomReqSubmit = (e: React.FormEvent) => {
+  const handleRoomReqSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomName.trim() || !roomReason.trim()) return;
 
-    setRoomName('');
-    setRoomReason('');
-    setIsRoomReqOpen(false);
-    toast.success('Room Request Created', 'Other students can now upvote your room request.');
+    try {
+      const res = await fetch('/api/room-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          name: roomName.trim(),
+          purpose: roomReason.trim(),
+          whyNeeded: roomReason.trim().length >= 10 ? roomReason.trim() : `${roomReason.trim()} (Community discussion)`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.danger('Submission Failed', data.error || 'Failed to submit room request.');
+        return;
+      }
+
+      setRoomName('');
+      setRoomReason('');
+      setIsRoomReqOpen(false);
+      toast.success('Room Request Created', 'Your room request has been submitted for review.');
+    } catch {
+      toast.danger('Network Error', 'Could not connect to server.');
+    }
   };
 
   const handleReportSubmit = async (e: React.FormEvent) => {

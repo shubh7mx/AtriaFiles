@@ -109,7 +109,7 @@ export function RequestsPage() {
                       <Cluster justify="between" align="center">
                         <Cluster gap={8} align="center">
                           <Text variant="title-sm" weight="semibold" className="text-white">
-                            #{r.name}
+                            {r.name}
                           </Text>
                           <Badge
                             variant={

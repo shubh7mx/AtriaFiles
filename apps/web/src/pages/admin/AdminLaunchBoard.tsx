@@ -24,6 +24,7 @@ import {
 
 interface FeatureFlags {
   voice_enabled: boolean;
+  voice_teaser_enabled: boolean;
   stages_enabled: boolean;
   messages_enabled: boolean;
   email_notifications_enabled: boolean;
@@ -91,6 +92,13 @@ export function AdminLaunchBoard() {
       key: 'voice_enabled',
       title: 'Live WebRTC Voice Channels',
       description: 'Ephemerally connects students via LiveKit WebRTC SFU.',
+      icon: Radio,
+      recommended: false,
+    },
+    {
+      key: 'voice_teaser_enabled',
+      title: 'Voice Rooms Coming Soon Teaser',
+      description: 'Displays a subtle coming soon indicator on the rooms page when voice is off.',
       icon: Radio,
       recommended: false,
     },

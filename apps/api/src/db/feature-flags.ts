@@ -3,6 +3,7 @@ import { settings } from './schema/index.js';
 
 export interface LaunchFeatureFlags {
   voice_enabled: boolean;
+  voice_teaser_enabled: boolean;
   stages_enabled: boolean;
   messages_enabled: boolean;
   email_notifications_enabled: boolean;
@@ -14,6 +15,7 @@ export interface LaunchFeatureFlags {
 
 export const DEFAULT_LAUNCH_FLAGS: LaunchFeatureFlags = {
   voice_enabled: false,
+  voice_teaser_enabled: false,
   stages_enabled: false,
   messages_enabled: false,
   email_notifications_enabled: false,

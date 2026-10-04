@@ -278,7 +278,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           {/* Room Title & Badge */}
           <div className="flex items-center gap-2 truncate">
             <span className="text-base font-bold text-white tracking-tight truncate font-sans">
-              #{roomDisplayName}
+              {roomDisplayName}
             </span>
             <Badge variant="neutral" className="text-[10px] hidden sm:inline-flex uppercase font-mono">
               {roomInfo?.category || 'CAMPUS'}
@@ -318,7 +318,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
             <p className="text-sm font-semibold text-white">No messages yet</p>
             <p className="text-xs text-[#8E8E9A] max-w-xs mt-1">
-              Be the first operative to break the silence in #{roomDisplayName}!
+              Be the first operative to break the silence in {roomDisplayName}!
             </p>
           </div>
         ) : (
@@ -444,7 +444,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             onChange={handleInputChange}
             onBlur={() => emitTypingStop()}
             onKeyDown={handleKeyDown}
-            placeholder={`Message #${roomDisplayName}...`}
+            placeholder={`Message ${roomDisplayName}...`}
             maxLength={1000}
             className="flex-1 bg-transparent border-0 ring-0 outline-none text-xs sm:text-sm text-white placeholder-[#8E8E9A] resize-none max-h-28 min-h-6 py-1 font-sans select-text"
           />
@@ -587,7 +587,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       <SheetModal
         isOpen={isInfoSheetOpen}
         onClose={() => setIsInfoSheetOpen(false)}
-        title={`#${roomDisplayName}`}
+        title={roomDisplayName}
       >
         <div className="space-y-4 text-left font-sans">
           <div>
