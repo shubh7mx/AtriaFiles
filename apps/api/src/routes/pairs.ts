@@ -410,25 +410,53 @@ pairsRouter.post('/:id/cancel', async (c) => {
 pairsRouter.post('/unpair', async (c) => {
   const user = c.get('user')!;
   const body = await c.req.json().catch(() => ({}));
-  const { threadId } = body;
+  const threadId = body.threadId;
+  const targetHandle = body.targetHandle;
 
-  const [pairRecord] = await db
-    .select()
-    .from(pairs)
-    .where(and(eq(pairs.threadId, threadId), or(eq(pairs.userLow, user.id), eq(pairs.userHigh, user.id))))
-    .limit(1);
+  let targetPairRecord = null;
 
-  if (!pairRecord) {
+  if (threadId) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(threadId);
+    let resolvedThreadId = threadId;
+    if (!isUuid) {
+      const [r] = await db.select({ id: rooms.id }).from(rooms).where(eq(rooms.slug, threadId)).limit(1);
+      if (r) resolvedThreadId = r.id;
+    }
+
+    const [pairRecord] = await db
+      .select()
+      .from(pairs)
+      .where(and(or(eq(pairs.threadId, resolvedThreadId), eq(pairs.threadId, threadId)), or(eq(pairs.userLow, user.id), eq(pairs.userHigh, user.id))))
+      .limit(1);
+    targetPairRecord = pairRecord;
+  } else if (targetHandle) {
+    const [targetUser] = await db.select().from(users).where(eq(users.handle, targetHandle)).limit(1);
+    if (targetUser) {
+      const userLow = user.id < targetUser.id ? user.id : targetUser.id;
+      const userHigh = user.id < targetUser.id ? targetUser.id : user.id;
+      const [pairRecord] = await db
+        .select()
+        .from(pairs)
+        .where(and(eq(pairs.userLow, userLow), eq(pairs.userHigh, userHigh)))
+        .limit(1);
+      targetPairRecord = pairRecord;
+    }
+  }
+
+  if (!targetPairRecord) {
     return c.json({ ok: false, error: 'Active pair not found' }, 404);
   }
 
   await db
     .update(pairs)
     .set({ status: 'unpaired' })
-    .where(and(eq(pairs.userLow, pairRecord.userLow), eq(pairs.userHigh, pairRecord.userHigh)));
+    .where(and(eq(pairs.userLow, targetPairRecord.userLow), eq(pairs.userHigh, targetPairRecord.userHigh)));
 
-  // Lock room to make read-only
-  await db.update(rooms).set({ isLocked: true }).where(eq(rooms.id, threadId));
+  // Lock room and remove room members
+  if (targetPairRecord.threadId) {
+    await db.update(rooms).set({ isLocked: true }).where(eq(rooms.id, targetPairRecord.threadId));
+    await db.delete(roomMembers).where(eq(roomMembers.roomId, targetPairRecord.threadId));
+  }
 
   return c.json({ ok: true, message: 'Unpaired successfully' });
 });

@@ -6,6 +6,7 @@ import {
   Users,
   Phone,
   UserX,
+  UserMinus,
 } from 'lucide-react';
 import {
   Button,
@@ -135,6 +136,30 @@ export function DmPage() {
     },
   });
 
+  // 7. Unpair Mutation
+  const unpairMutation = useMutation({
+    mutationFn: async (param: { threadId?: string; targetHandle?: string }) => {
+      const res = await fetch('/api/pairs/unpair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(param),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to unpair');
+      return data;
+    },
+    onSuccess: () => {
+      toast.info('Unpaired', 'You have ended this pair conversation.');
+      queryClient.invalidateQueries({ queryKey: ['pairs'] });
+      setActiveRoomSlug(null);
+      navigate('/messages');
+    },
+    onError: (err: Error) => {
+      toast.danger('Action Failed', err.message);
+    },
+  });
+
   const incomingRequests = requestsData?.incoming || [];
   const activePairs = pairsData?.pairs || [];
 
@@ -170,18 +195,33 @@ export function DmPage() {
               </ComingSoon>
 
               {displayOtherHandle && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  leftIcon={<UserX className="w-4 h-4 text-[#FF5A66]" />}
-                  onClick={() => {
-                    if (window.confirm(`Block @${displayOtherHandle}? They will not be able to pair or message you.`)) {
-                      blockMutation.mutate(displayOtherHandle);
-                    }
-                  }}
-                >
-                  Block
-                </Button>
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    leftIcon={<UserMinus className="w-4 h-4 text-[#8E8E9A]" />}
+                    onClick={() => {
+                      if (window.confirm(`Unpair with @${displayOtherHandle}? The conversation thread will be closed.`)) {
+                        unpairMutation.mutate({ threadId: currentSlug, targetHandle: displayOtherHandle });
+                      }
+                    }}
+                  >
+                    Unpair
+                  </Button>
+
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    leftIcon={<UserX className="w-4 h-4 text-[#FF5A66]" />}
+                    onClick={() => {
+                      if (window.confirm(`Block @${displayOtherHandle}? They will not be able to pair or message you.`)) {
+                        blockMutation.mutate(displayOtherHandle);
+                      }
+                    }}
+                  >
+                    Block
+                  </Button>
+                </>
               )}
             </div>
           }
@@ -354,18 +394,33 @@ export function DmPage() {
                       </div>
                     </div>
 
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setActiveRoomSlug(pair.threadId);
-                        setActiveOtherHandle(pair.pairedUserHandle);
-                        navigate(`/messages/${pair.threadId}`);
-                      }}
-                      className="text-xs"
-                    >
-                      Message
-                    </Button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          if (window.confirm(`Unpair with @${pair.pairedUserHandle}?`)) {
+                            unpairMutation.mutate({ threadId: pair.threadId, targetHandle: pair.pairedUserHandle });
+                          }
+                        }}
+                        className="text-xs text-[#8E8E9A] hover:text-[#FF5A66]"
+                      >
+                        Unpair
+                      </Button>
+
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setActiveRoomSlug(pair.threadId);
+                          setActiveOtherHandle(pair.pairedUserHandle);
+                          navigate(`/messages/${pair.threadId}`);
+                        }}
+                        className="text-xs"
+                      >
+                        Message
+                      </Button>
+                    </div>
                   </Card>
                 ))}
               </div>
