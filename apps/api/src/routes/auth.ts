@@ -87,9 +87,15 @@ authRouter.post('/request-otp', async (c) => {
     }
   }
 
+  // Double-check: in verify-otp also verify domain/allowlist
   if (!isDomainAllowed && !isFirstYearAllowed) {
-    // Return generic response to avoid enumeration
-    return c.json(GENERIC_OTP_SUCCESS, 200);
+    return c.json(
+      {
+        ok: false,
+        error: 'Only official @atria.edu or @atria.edu.in emails (or whitelisted first-year emails) are permitted.',
+      },
+      403,
+    );
   }
 
   // 60-second cooldown check between requests for this email_hash
@@ -158,6 +164,7 @@ authRouter.post('/verify-otp', async (c) => {
   }
 
   const rawEmail = parsed.data.email.trim().toLowerCase();
+  const emailDomain = rawEmail.split('@')[1] || '';
   const code = parsed.data.code.trim();
 
   const rawIp =
@@ -166,6 +173,33 @@ authRouter.post('/verify-otp', async (c) => {
     '127.0.0.1';
   const hashedIp = rateLimiter.hashIp(rawIp);
   const emailHash = hashEmail(rawEmail);
+
+  // Strict domain and first-year allowlist enforcement
+  const isDomainAllowed = env.ALLOWED_EMAIL_DOMAINS.some(
+    (allowed) => emailDomain === allowed || emailDomain.endsWith(`.${allowed}`),
+  );
+
+  let isFirstYearAllowed = false;
+  if (!isDomainAllowed) {
+    const [allowedRow] = await db
+      .select()
+      .from(firstYearAllowlist)
+      .where(eq(firstYearAllowlist.emailHash, emailHash))
+      .limit(1);
+    if (allowedRow) {
+      isFirstYearAllowed = true;
+    }
+  }
+
+  if (!isDomainAllowed && !isFirstYearAllowed) {
+    return c.json(
+      {
+        ok: false,
+        error: 'Only official @atria.edu or @atria.edu.in emails (or whitelisted first-year emails) are permitted.',
+      },
+      403,
+    );
+  }
 
   // Rate limit: 10 verify attempts per 15 minutes per IP & email
   const verifyLimit = await rateLimiter.check(`verify_otp:${hashedIp}:${emailHash}`, 10, 900);

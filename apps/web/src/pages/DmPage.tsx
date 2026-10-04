@@ -232,10 +232,8 @@ export function DmPage() {
   }
 
   return (
-    <div className="w-full h-full overflow-y-auto px-4 md:px-6 lg:px-8 py-6 select-text custom-thin-scrollbar relative">
+    <PageTransition className="w-full text-left">
       <AmbientBackground intensity="low" />
-      <div className="w-full max-w-[960px] mx-auto min-h-0 pb-20 relative z-10">
-    <PageTransition>
       <Page maxWidth="960" className="relative z-10">
         <Stack gap={28}>
           {/* Header */}
@@ -431,7 +429,5 @@ export function DmPage() {
         </Stack>
       </Page>
     </PageTransition>
-      </div>
-    </div>
   );
 }

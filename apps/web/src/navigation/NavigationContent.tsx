@@ -251,12 +251,6 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </div>
-                {item.id === 'rooms' && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] animate-pulse" />
-                    {totalOnlineCount} online
-                  </span>
-                )}
                 {item.id === 'messages' && pendingIncomingDmCount > 0 && (
                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-[#E5202F] text-white animate-pulse">
                     {pendingIncomingDmCount}
