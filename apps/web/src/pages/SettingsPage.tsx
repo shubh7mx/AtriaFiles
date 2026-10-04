@@ -661,9 +661,13 @@ export function SettingsPage() {
           </div>
         </SheetModal>
 
-        {/* Footer Disclaimer */}
-        <div className="pt-6 border-t border-white/10">
+        {/* Footer Disclaimer & Build Stamp */}
+        <div className="pt-6 border-t border-white/10 space-y-3">
           <Disclaimer variant="full" />
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#8E8E9A] pt-2">
+            <span>AtriaFiles &bull; Production v1.2.0</span>
+            <span>Build: <strong className="text-white">543c92b</strong></span>
+          </div>
         </div>
       </Stack>
     </Page>

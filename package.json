@@ -42,6 +42,8 @@
     "seo:check": "tsx scripts/seo-check.ts",
     "leak:check": "tsx scripts/leak-check.ts",
     "e2e:smoke": "tsx scripts/e2e-smoke.ts",
+    "deploy:verify": "tsx scripts/deploy-verify.ts",
+    "accept": "tsx scripts/accept.ts",
     "verify:all": "tsx scripts/verify-all.ts",
     "scope": "tsx scripts/check-scope.ts",
     "qa:visual": "playwright test scripts/visual-regression.test.ts",

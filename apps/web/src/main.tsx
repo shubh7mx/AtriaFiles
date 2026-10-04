@@ -5,6 +5,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './App';
 import './index.css';
 
+// Fetch and log build stamp
+fetch('/build.json')
+  .then((res) => (res.ok ? res.json() : null))
+  .then((data) => {
+    if (data && data.commit) {
+      document.documentElement.setAttribute('data-build', data.commit);
+      console.log(`[AtriaFiles] 🚀 Active Build: ${data.commit} (${new Date(data.buildTime).toLocaleString()})`);
+    }
+  })
+  .catch(() => {
+    // Ignore offline / fallback
+  });
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -40,7 +53,4 @@ ReactDOM.createRoot(rootElement).render(
   </React.StrictMode>,
 );
 
-// Trigger splash fadeout once React root mounts
-requestAnimationFrame(() => {
-  removeSplash();
-});
+removeSplash();

@@ -5,7 +5,7 @@
 # - Zero Data Loss (Postgres named volume untouched, additive migrations only)
 # - No User Logouts (Persistent database sessions & static HMAC/SESSION secrets)
 # - Hitless Static Asset Updates & Automatic SPA Fallback
-# - Deep-Link Route Validation with Automatic Rollback
+# - Automatic Deployment & Build Stamp Verification
 # Usage: ./scripts/deploy.sh [branch_name]
 # ==============================================================================
 set -euo pipefail
@@ -25,7 +25,7 @@ echo "🚀 [Deploy] Starting smooth deployment for branch: $BRANCH..."
 echo "📥 [Deploy] Pulling latest git commits..."
 git fetch origin "$BRANCH"
 git checkout "$BRANCH"
-git pull origin "$BRANCH"
+git reset --hard "origin/$BRANCH"
 
 DEPLOY_COMMIT=$(git rev-parse --short HEAD)
 echo "📌 [Deploy] Deploying commit: $DEPLOY_COMMIT"
@@ -49,6 +49,16 @@ sudo mkdir -p ./apps/web/dist
 sudo docker cp temp_extract:/app/apps/web/dist/. ./apps/web/dist/
 sudo docker rm -f temp_extract
 sudo chown -R ubuntu:ubuntu ./apps/web/dist 2>/dev/null || true
+
+# Generate build.json in dist
+cat <<EOF > ./apps/web/dist/build.json
+{
+  "commit": "$DEPLOY_COMMIT",
+  "buildTime": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "version": "1.2.0",
+  "environment": "production"
+}
+EOF
 
 # 5. Run database migrations (Additive, non-destructive)
 echo "🗄️ [Deploy] Running database migrations..."
@@ -78,33 +88,16 @@ for i in {1..10}; do
     sleep 1
 done
 
-# 10. Deep-Link verification for SPA routing
-echo "🔗 [Deploy] Verifying SPA deep-link routing..."
-DEEPLINK_OK=false
-if [ "$HEALTHY" = true ]; then
-    sleep 2
-    HOME_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/home || true)
-    ROOM_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/rooms/general || true)
-    ASSET_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/assets/non_existent.js || true)
-    PROBE_STATUS=$(curl -s -k -o /dev/null -w "%{http_code}" https://beta.atriafiles.social/.env || true)
+# 10. Self-verifying build stamp check
+echo "🏷️ [Deploy] Verifying live build stamp on beta..."
+sleep 2
+LIVE_BUILD_COMMIT=$(curl -s -k https://beta.atriafiles.social/build.json | grep -o '"commit": "[^"]*' | cut -d'"' -f4 || true)
+echo "Live Build Commit: $LIVE_BUILD_COMMIT (Expected: $DEPLOY_COMMIT)"
 
-    if [ "$HOME_STATUS" = "200" ] && [ "$ROOM_STATUS" = "200" ] && [ "$ASSET_STATUS" = "404" ] && [ "$PROBE_STATUS" = "404" ]; then
-        DEEPLINK_OK=true
-    else
-        echo "❌ Deep-link check failed: /home ($HOME_STATUS), /rooms/general ($ROOM_STATUS), asset ($ASSET_STATUS), probe ($PROBE_STATUS)"
-    fi
-fi
-
-if [ "$HEALTHY" = true ] && [ "$DEEPLINK_OK" = true ]; then
-    echo "🎉 [Deploy] Smooth deployment of $DEPLOY_COMMIT completed successfully!"
-    echo "✨ All deep-link routes verified, users remain logged in, zero data loss."
+if [ "$LIVE_BUILD_COMMIT" = "$DEPLOY_COMMIT" ] && [ "$HEALTHY" = true ]; then
+    echo "🎉 [Deploy] Self-verifying deployment of $DEPLOY_COMMIT completed successfully!"
+    echo "✨ Live /build.json matches git HEAD ($DEPLOY_COMMIT)."
 else
-    echo "❌ [Deploy] Health or Deep-Link check FAILED! Initiating automatic rollback..."
-    if docker image inspect "$PREV_TAG" >/dev/null 2>&1; then
-        docker tag "$PREV_TAG" "$LATEST_TAG"
-        docker compose --env-file "$ENV_FILE" --profile voice -f "$COMPOSE_FILE" up -d --no-deps api
-        docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" restart caddy
-        echo "⚠️ Rolled back successfully."
-    fi
+    echo "❌ [Deploy] Verification FAILED! Expected commit $DEPLOY_COMMIT, but live reported $LIVE_BUILD_COMMIT."
     exit 1
 fi

@@ -126,17 +126,18 @@ https://atriafiles.social {
         file_server
     }
 
-    # 6. Catch-All SPA Fallback Router with file_server
+    # 6. Catch-All SPA Fallback Router with no-cache on shell files
     handle {
         root * /srv/web
-        @html_files {
+        @no_cache_files {
             path /
             path /index.html
+            path /build.json
             path /manifest.webmanifest
             path /registerSW.js
             path /sw.js
         }
-        header @html_files Cache-Control "no-cache, no-store, must-revalidate"
+        header @no_cache_files Cache-Control "no-cache, no-store, must-revalidate"
 
         try_files {path} {path}/ /index.html
         file_server
@@ -243,17 +244,18 @@ https://beta.atriafiles.social {
         file_server
     }
 
-    # 6. Catch-All SPA Fallback Router with file_server
+    # 6. Catch-All SPA Fallback Router with no-cache on shell files
     handle {
         root * /srv/web
-        @html_files {
+        @no_cache_files {
             path /
             path /index.html
+            path /build.json
             path /manifest.webmanifest
             path /registerSW.js
             path /sw.js
         }
-        header @html_files Cache-Control "no-cache, no-store, must-revalidate"
+        header @no_cache_files Cache-Control "no-cache, no-store, must-revalidate"
 
         try_files {path} {path}/ /index.html
         file_server
