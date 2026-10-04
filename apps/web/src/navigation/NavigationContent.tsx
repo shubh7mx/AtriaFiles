@@ -8,7 +8,7 @@ import {
   Settings,
   LogOut,
 } from 'lucide-react';
-import { Avatar, Badge, Button } from '../components/ui';
+import { Avatar, Badge } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { PRIMARY_NAV_ITEMS } from './registry';
 import { useQuery } from '@tanstack/react-query';
@@ -192,7 +192,7 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
                 onClick={handleLinkClick}
                 className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
                   isActive
-                    ? 'bg-[#E5202F]/15 text-[#FF5A66] border border-[#E5202F]/30 shadow-[0_0_12px_rgba(229,32,47,0.15)] font-semibold'
+                    ? 'bg-[#FF3B47]/10 text-[#FF5A66] border border-[#FF3B47]/25 shadow-[0_0_16px_rgba(255,59,71,0.08)] font-semibold'
                     : 'text-[#ECECF1] hover:bg-white/[0.04] hover:text-white'
                 }`}
               >
@@ -205,18 +205,17 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
 
         {/* New Post Button */}
         {onOpenNewModal && (
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon={<Plus className="w-4 h-4" />}
+          <button
+            type="button"
             onClick={() => {
               if (onCloseDrawer) onCloseDrawer();
               onOpenNewModal();
             }}
-            className="w-full justify-center shadow-[0_0_16px_rgba(229,32,47,0.35)]"
+            className="w-full min-h-[38px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#FF3B47]/25 to-[#FF3B47]/15 hover:from-[#FF3B47]/35 hover:to-[#FF3B47]/25 border border-[#FF3B47]/40 text-white text-xs font-bold font-sans flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(255,59,71,0.15)] transition-all cursor-pointer active:scale-[0.98]"
           >
-            New
-          </Button>
+            <Plus className="w-4 h-4 text-[#FF5A66]" strokeWidth={2.5} />
+            <span>New</span>
+          </button>
         )}
 
         {/* Compact Rooms Section */}
