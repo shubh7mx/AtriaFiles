@@ -6,8 +6,8 @@ import {
   Minimize2,
   Users,
   Radio,
-  Volume2,
   VolumeX,
+  Headphones,
 } from 'lucide-react';
 import { useVoice } from '../../lib/voiceContext';
 import { type VoiceParticipant } from '../../lib/voiceStore';
@@ -164,8 +164,9 @@ export const VoiceChannelModal: React.FC = () => {
           <Button
             variant="secondary"
             size="md"
-            leftIcon={isDeafened ? <VolumeX className="w-4 h-4 text-[#FF5A66]" /> : <Volume2 className="w-4 h-4" />}
+            leftIcon={isDeafened ? <VolumeX className="w-4 h-4 text-[#FF5A66]" /> : <Headphones className="w-4 h-4 text-[#8E8E9A]" />}
             onClick={toggleDeafen}
+            className={isDeafened ? 'border-[#E5202F]/50 text-[#FF5A66] bg-[#E5202F]/10' : ''}
           >
             {isDeafened ? 'Deafened' : 'Deafen'}
           </Button>

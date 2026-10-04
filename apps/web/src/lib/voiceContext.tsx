@@ -77,10 +77,10 @@ export const VoiceProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     toggleDeafen: () => voiceStore.toggleDeafen(),
     unlockAudio: () => voiceStore.unlockAudio(),
     setPushToTalk: (val) => {
-      voiceStore.isPushToTalk = val;
+      voiceStore.setPushToTalk(val);
     },
     setFullModalOpen: (open) => {
-      voiceStore.isFullModalOpen = open;
+      voiceStore.setFullModalOpen(open);
     },
   };
 

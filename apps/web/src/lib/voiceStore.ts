@@ -64,6 +64,16 @@ class VoiceStore {
     }
   }
 
+  public setFullModalOpen(open: boolean): void {
+    this.isFullModalOpen = open;
+    this.notify();
+  }
+
+  public setPushToTalk(val: boolean): void {
+    this.isPushToTalk = val;
+    this.notify();
+  }
+
   public static get(): VoiceStore {
     if (!VoiceStore.instance) {
       VoiceStore.instance = new VoiceStore();
@@ -338,10 +348,11 @@ class VoiceStore {
       }
       const audioPub = Array.from(lp.audioTrackPublications.values())[0];
       const isMuted = !audioPub || audioPub.isMuted;
+      const handle = meta.handle || lp.name || 'Operative';
 
       list.push({
         identity: lp.identity,
-        handle: lp.name || 'You',
+        handle,
         avatarConfig: meta.avatarConfig,
         role: meta.role || 'member',
         isSpeaking: activeSpeakerIds.has(lp.identity),
@@ -361,10 +372,11 @@ class VoiceStore {
       }
       const audioPub = Array.from(rp.audioTrackPublications.values())[0];
       const isMuted = !audioPub || audioPub.isMuted;
+      const handle = meta.handle || rp.name || 'Operative';
 
       list.push({
         identity: rp.identity,
-        handle: rp.name || 'Classmate',
+        handle,
         avatarConfig: meta.avatarConfig,
         role: meta.role || 'member',
         isSpeaking: activeSpeakerIds.has(rp.identity),

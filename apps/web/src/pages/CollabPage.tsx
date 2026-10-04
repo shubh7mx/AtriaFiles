@@ -28,6 +28,7 @@ import {
   Avatar,
   ContextMenu,
   type ContextMenuItem,
+  AmbientBackground,
 } from '../components/ui';
 import { FormField, ChipInput } from '../components/ui/FormControls';
 import {
@@ -424,6 +425,7 @@ export function CollabPage() {
 
   return (
     <PageTransition>
+      <AmbientBackground intensity="low" />
       <Page maxWidth="960" className="relative z-10 text-left font-sans">
         <Stack gap={24}>
           {/* Header */}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   LogOut,
   Flame,
@@ -14,9 +14,7 @@ import {
   Button,
   Badge,
   Avatar,
-  AvatarEditor,
   PageTransition,
-  useToast,
   Page,
   Section,
   Stack,
@@ -24,7 +22,6 @@ import {
   Card,
   Text,
   Label,
-  SheetModal,
   ShareSheet,
 } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -32,16 +29,13 @@ import {
   type ConfessionDto,
   type CollabPostDto,
   type UserStatsDto,
-  type AvatarConfig,
   ATRIUM_BADGES,
 } from '@atrifiles/shared';
 import { KarmaSparkline } from '../components/stats/KarmaSparkline';
 import { ActivityHeatmap } from '../components/stats/ActivityHeatmap';
 
 export function MePage() {
-  const toast = useToast();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { user, isAuthenticated, logout } = useAuth();
 
   const displayHandle = user?.handle || 'Student';
@@ -91,28 +85,7 @@ export function MePage() {
     enabled: isAuthenticated,
   });
 
-  const [isAvatarEditorOpen, setIsAvatarEditorOpen] = useState(false);
   const [isShareCardOpen, setIsShareCardOpen] = useState(false);
-
-  // Mutation for updating generative avatar
-  const updateAvatarMutation = useMutation({
-    mutationFn: async (config: AvatarConfig) => {
-      const res = await fetch('/api/users/me/avatar', {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ avatarConfig: config }),
-      });
-      return res.json();
-    },
-    onSuccess: (data) => {
-      if (data.ok) {
-        queryClient.invalidateQueries({ queryKey: ['me'] });
-        toast.success('Avatar Updated', 'Boring-Avatar profile synced across terminal.');
-        setIsAvatarEditorOpen(false);
-      }
-    },
-  });
 
   const handleLogout = async () => {
     await logout();
@@ -132,12 +105,7 @@ export function MePage() {
 
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
               <Cluster gap={16} align="center">
-                <div className="relative group cursor-pointer" onClick={() => setIsAvatarEditorOpen(true)}>
-                  <Avatar name={displayHandle} size="xl" />
-                  <div className="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-xs font-mono font-bold text-white border border-[#E5202F]">
-                    EDIT
-                  </div>
-                </div>
+                <Avatar name={displayHandle} size="xl" />
 
                 <Stack gap={4}>
                   <Cluster gap={8} align="center">
@@ -377,22 +345,6 @@ export function MePage() {
             )}
           </Section>
         </Stack>
-
-        {/* Avatar Customizer Sheet */}
-        <SheetModal
-          isOpen={isAvatarEditorOpen}
-          onClose={() => setIsAvatarEditorOpen(false)}
-          title="Terminal Avatar Customizer"
-        >
-          <div className="p-4">
-            <AvatarEditor
-              handle={displayHandle}
-              initialConfig={user?.avatarConfig}
-              onSave={(cfg) => updateAvatarMutation.mutate(cfg)}
-              onCancel={() => setIsAvatarEditorOpen(false)}
-            />
-          </div>
-        </SheetModal>
 
         {/* Share Stat Card Sheet */}
         <ShareSheet

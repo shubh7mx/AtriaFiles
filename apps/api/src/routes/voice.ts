@@ -340,6 +340,7 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     name: currentUser.handle,
     ttl: '60m',
     metadata: JSON.stringify({
+      handle: currentUser.handle,
       avatarConfig: currentUser.avatarConfig,
       role: currentUser.role,
     }),

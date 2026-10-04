@@ -328,8 +328,11 @@ export const NavigationContent: React.FC<NavigationContentProps> = ({
         {/* Compact Rooms Section */}
         {chatRooms.length > 0 && (
           <div className="pt-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E9A] px-3 mb-1.5 font-mono">
-              Rooms
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#8E8E9A] px-3 mb-1.5 font-mono flex items-center justify-between">
+              <span>Rooms</span>
+              <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] font-bold">
+                {totalOnlineCount} online
+              </span>
             </div>
             <div className="space-y-0.5">
               {chatRooms.map((room) => {

@@ -23,8 +23,6 @@ import {
   Switch,
   Badge,
   useToast,
-  Avatar,
-  AvatarEditor,
   SheetModal,
   Disclaimer,
 } from '../components/ui';
@@ -47,7 +45,6 @@ export function SettingsPage() {
   const [activeSection, setActiveSection] = useState<SettingsSection>('profile');
   const [isMobileSubScreenOpen, setIsMobileSubScreenOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [selectedCandidate, setSelectedCandidate] = useState<string | null>(null);
   const [isConfirmHandleOpen, setIsConfirmHandleOpen] = useState(false);
 
@@ -199,26 +196,6 @@ export function SettingsPage() {
       case 'profile':
         return (
           <Stack gap={24}>
-            {/* Avatar Section */}
-            <Card elevation={1}>
-              <Cluster justify="between" align="center">
-                <Cluster gap={16} align="center">
-                  <Avatar name={user?.handle || 'Operative'} size="lg" />
-                  <div>
-                    <Text variant="ui" weight="semibold" className="text-white">
-                      Generative Terminal Avatar
-                    </Text>
-                    <Text variant="caption" muted>
-                      Customizable Boring-Avatar matched to underground red/black tokens.
-                    </Text>
-                  </div>
-                </Cluster>
-                <Button variant="outline" size="sm" onClick={() => setIsEditorOpen(true)}>
-                  Customize
-                </Button>
-              </Cluster>
-            </Card>
-
             {/* Handle Reroll Section */}
             <Card elevation={1}>
               <Stack gap={16}>
@@ -290,75 +267,81 @@ export function SettingsPage() {
         return (
           <Stack gap={16}>
             <Card elevation={1}>
-              <Cluster justify="between" align="center">
-                <div>
-                  <Text variant="ui" weight="semibold" className="text-white">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-white font-sans">
                     Profile Visibility Mode
-                  </Text>
-                  <Text variant="caption" muted>
+                  </span>
+                  <span className="text-xs text-[#8E8E9A] font-sans">
                     When hidden, other operatives only see your avatar and handle without details.
-                  </Text>
+                  </span>
                 </div>
                 <select
                   value={privacyState.profileVisibility}
                   onChange={(e) => handlePrivacyToggle('profileVisibility', e.target.value)}
-                  className="px-3 py-1.5 rounded-lg bg-[#07070A] border border-white/20 text-xs font-mono text-white"
+                  className="px-3 py-1.5 rounded-lg bg-[#07070A] border border-white/20 text-xs font-mono text-white shrink-0 self-start sm:self-auto"
                 >
                   <option value="everyone">Everyone</option>
                   <option value="hidden">Hide My Details</option>
                 </select>
-              </Cluster>
+              </div>
             </Card>
 
             <Card elevation={1}>
-              <Cluster justify="between" align="center">
-                <div>
-                  <Text variant="ui" weight="semibold" className="text-white">
+              <div className="flex items-center justify-between gap-4 text-left">
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-white font-sans">
                     Show Public Karma
-                  </Text>
-                  <Text variant="caption" muted>
+                  </span>
+                  <span className="text-xs text-[#8E8E9A] font-sans">
                     Display total karma score on your hover card and full profile.
-                  </Text>
+                  </span>
                 </div>
-                <Switch
-                  checked={privacyState.showKarma}
-                  onChange={(val) => handlePrivacyToggle('showKarma', val)}
-                />
-              </Cluster>
+                <div className="shrink-0">
+                  <Switch
+                    checked={privacyState.showKarma}
+                    onChange={(val) => handlePrivacyToggle('showKarma', val)}
+                  />
+                </div>
+              </div>
             </Card>
 
             <Card elevation={1}>
-              <Cluster justify="between" align="center">
-                <div>
-                  <Text variant="ui" weight="semibold" className="text-white">
-                    Show Stats & Activity
-                  </Text>
-                  <Text variant="caption" muted>
+              <div className="flex items-center justify-between gap-4 text-left">
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-white font-sans">
+                    Show Stats &amp; Activity
+                  </span>
+                  <span className="text-xs text-[#8E8E9A] font-sans">
                     Share message count and active streak metrics with campus members.
-                  </Text>
+                  </span>
                 </div>
-                <Switch
-                  checked={privacyState.showStats}
-                  onChange={(val) => handlePrivacyToggle('showStats', val)}
-                />
-              </Cluster>
+                <div className="shrink-0">
+                  <Switch
+                    checked={privacyState.showStats}
+                    onChange={(val) => handlePrivacyToggle('showStats', val)}
+                  />
+                </div>
+              </div>
             </Card>
 
             <Card elevation={1}>
-              <Cluster justify="between" align="center">
-                <div>
-                  <Text variant="ui" weight="semibold" className="text-white">
+              <div className="flex items-center justify-between gap-4 text-left">
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-white font-sans">
                     Show Channel Memberships
-                  </Text>
-                  <Text variant="caption" muted>
+                  </span>
+                  <span className="text-xs text-[#8E8E9A] font-sans">
                     List active chat rooms you participate in.
-                  </Text>
+                  </span>
                 </div>
-                <Switch
-                  checked={privacyState.showActiveRooms}
-                  onChange={(val) => handlePrivacyToggle('showActiveRooms', val)}
-                />
-              </Cluster>
+                <div className="shrink-0">
+                  <Switch
+                    checked={privacyState.showActiveRooms}
+                    onChange={(val) => handlePrivacyToggle('showActiveRooms', val)}
+                  />
+                </div>
+              </div>
             </Card>
 
             <div className="pt-2">
@@ -377,41 +360,43 @@ export function SettingsPage() {
         return (
           <Stack gap={16}>
             <Card elevation={1}>
-              <Cluster justify="between" align="center">
-                <div>
-                  <Text variant="ui" weight="semibold" className="text-white">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-white font-sans">
                     Direct Message Requests
-                  </Text>
-                  <Text variant="caption" muted>
+                  </span>
+                  <span className="text-xs text-[#8E8E9A] font-sans">
                     Control who is permitted to dispatch direct private communication requests.
-                  </Text>
+                  </span>
                 </div>
                 <select
                   value={privacyState.allowDmRequests}
                   onChange={(e) => handlePrivacyToggle('allowDmRequests', e.target.value)}
-                  className="px-3 py-1.5 rounded-lg bg-[#07070A] border border-white/20 text-xs font-mono text-white"
+                  className="px-3 py-1.5 rounded-lg bg-[#07070A] border border-white/20 text-xs font-mono text-white shrink-0 self-start sm:self-auto"
                 >
                   <option value="everyone">Everyone</option>
                   <option value="nobody">Nobody</option>
                 </select>
-              </Cluster>
+              </div>
             </Card>
 
             <Card elevation={1}>
-              <Cluster justify="between" align="center">
-                <div>
-                  <Text variant="ui" weight="semibold" className="text-white">
+              <div className="flex items-center justify-between gap-4 text-left">
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-white font-sans">
                     Hide Notification Previews
-                  </Text>
-                  <Text variant="caption" muted>
+                  </span>
+                  <span className="text-xs text-[#8E8E9A] font-sans">
                     Suppress message body text in device push notification banners.
-                  </Text>
+                  </span>
                 </div>
-                <Switch
-                  checked={privacyState.hideNotificationPreviews}
-                  onChange={(val) => handlePrivacyToggle('hideNotificationPreviews', val)}
-                />
-              </Cluster>
+                <div className="shrink-0">
+                  <Switch
+                    checked={privacyState.hideNotificationPreviews}
+                    onChange={(val) => handlePrivacyToggle('hideNotificationPreviews', val)}
+                  />
+                </div>
+              </div>
             </Card>
           </Stack>
         );
@@ -604,31 +589,6 @@ export function SettingsPage() {
         >
           <div className="p-4">
             <ProfileCard handle={user?.handle || 'Operative'} isSheet={true} />
-          </div>
-        </SheetModal>
-
-        {/* Avatar Customizer Sheet */}
-        <SheetModal
-          isOpen={isEditorOpen}
-          onClose={() => setIsEditorOpen(false)}
-          title="Customize Avatar"
-        >
-          <div className="p-4">
-            <AvatarEditor
-              handle={user?.handle || 'Operative'}
-              initialConfig={user?.avatarConfig}
-              onSave={async (cfg) => {
-                await fetch('/api/users/me/avatar', {
-                  method: 'PUT',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ avatarConfig: cfg }),
-                });
-                toast.success('Avatar Saved', 'New design active.');
-                setIsEditorOpen(false);
-              }}
-              onCancel={() => setIsEditorOpen(false)}
-            />
           </div>
         </SheetModal>
 

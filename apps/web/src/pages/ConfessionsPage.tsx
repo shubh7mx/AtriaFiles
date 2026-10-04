@@ -31,10 +31,11 @@ import {
   SegmentedControl,
   SheetModal,
   Tooltip,
+  AmbientBackground,
 } from '../components/ui';
-import { ConfessionModal } from '../components/confessions/ConfessionModal';
 import { ShareSheet } from '../components/ui/ShareSheet';
 import { ReportSheet } from '../components/ui/ReportSheet';
+import { useActionModals } from '../components/modals/ActionModalProvider';
 import { COPY } from '../content/copy';
 import { type ConfessionDto, type CommentDto } from '@atrifiles/shared';
 
@@ -69,7 +70,7 @@ export function ConfessionsPage() {
     ['today', 'week', 'month', 'all'].includes(rangeParam) ? rangeParam : 'all',
   );
 
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const { openConfess } = useActionModals();
   const [shareTargetId, setShareTargetId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<{ id: string; type: 'confession' | 'comment'; label: string } | null>(null);
   const [activeThreadConfession, setActiveThreadConfession] = useState<ConfessionDto | null>(null);
@@ -364,7 +365,8 @@ export function ConfessionsPage() {
 
   return (
     <PageTransition>
-      <Page maxWidth="960" className="py-6">
+      <AmbientBackground intensity="low" />
+      <Page maxWidth="960" className="py-6 relative z-10">
         <Stack gap={20}>
           {/* Header Row: Registered Copy */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
@@ -377,7 +379,7 @@ export function ConfessionsPage() {
             <Button
               variant="primary"
               size="md"
-              onClick={() => setIsSubmitModalOpen(true)}
+              onClick={openConfess}
               className="gap-2 shrink-0 self-start sm:self-auto cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -439,7 +441,7 @@ export function ConfessionsPage() {
                     ? 'No confessions found for this time range. Try switching to "All" or "Hot".'
                     : 'Be the first operative to break the silence and post an anonymous confession.'}
                 </p>
-                <Button variant="secondary" size="sm" onClick={() => setIsSubmitModalOpen(true)}>
+                <Button variant="secondary" size="sm" onClick={openConfess}>
                   Post a Confession
                 </Button>
               </div>
@@ -555,12 +557,6 @@ export function ConfessionsPage() {
           </Section>
         </Stack>
       </Page>
-
-      {/* Confession Submission Modal */}
-      <ConfessionModal
-        isOpen={isSubmitModalOpen}
-        onClose={() => setIsSubmitModalOpen(false)}
-      />
 
       {/* Share Card Sheet */}
       {shareTargetId && (

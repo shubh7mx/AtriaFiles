@@ -26,6 +26,7 @@ import {
   Button,
   Badge,
   Avatar,
+  AmbientBackground,
 } from '../ui';
 import { ReportSheet } from '../ui/ReportSheet';
 import { GifPicker } from './GifPicker';
@@ -272,6 +273,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   return (
     <div className="flex flex-col h-full w-full bg-[#09090D] text-white relative overflow-hidden select-none">
+      <AmbientBackground intensity="low" />
+
       {/* 1. Chat Header */}
       <header className="h-14 px-3 sm:px-4 border-b border-white/10 bg-[#0D0D14]/90 backdrop-blur-xl flex items-center justify-between z-20 shrink-0 select-none">
         <div className="flex items-center gap-2 sm:gap-3 overflow-hidden">
