@@ -11,12 +11,12 @@ export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', color = 'accent',
   const sizeMap = {
     sm: 'w-4 h-4 border-2',
     md: 'w-5 h-5 border-2',
-    lg: 'w-7 h-7 border-4',
+    lg: 'w-7 h-7 border-[3px]',
   };
 
   const colorMap = {
-    accent: 'border-t-[#E5202F]',
-    white: 'border-t-white',
+    accent: 'border-[#FF3B47]/25 border-t-[#FF3B47]',
+    white: 'border-white/20 border-t-white',
   };
 
   return (
@@ -24,7 +24,7 @@ export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', color = 'accent',
       role="status"
       aria-label="Loading"
       className={cn(
-        'inline-block rounded-full border-solid border-white/20 spinner-spin shrink-0',
+        'inline-block rounded-full border-solid animate-spin shrink-0',
         sizeMap[size],
         colorMap[color],
         className,

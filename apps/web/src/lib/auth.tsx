@@ -38,9 +38,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 async function fetchMe(): Promise<MeResponse> {
   try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
     const res = await fetch('/api/me', {
       credentials: 'include',
+      signal: controller.signal,
     });
+    clearTimeout(timeoutId);
     if (!res.ok) {
       return { authenticated: false, user: null };
     }
@@ -59,7 +63,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     queryFn: fetchMe,
     staleTime: 5 * 60 * 1000, // 5 minutes cache
     gcTime: 24 * 60 * 60 * 1000,
-    retry: 2,
+    retry: 1,
     refetchOnWindowFocus: true,
   });
 

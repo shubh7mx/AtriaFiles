@@ -92,8 +92,8 @@
    Motion Contract: Per-component reduced motion handling without global kill-switch
    -------------------------------------------------------------------------- */
 @keyframes spin-loop {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 
 @keyframes pulse-loop {
@@ -102,17 +102,7 @@
 }
 
 .spinner-spin {
-  animation: spin-loop 0.8s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner-spin {
-    animation: pulse-loop 1.2s ease-in-out infinite !important;
-  }
-}
-
-html[data-perf="lite"] .spinner-spin {
-  animation: pulse-loop 1.2s ease-in-out infinite !important;
+  animation: spin-loop 0.75s linear infinite !important;
 }
 
 /* Single clean focus ring for input elements */

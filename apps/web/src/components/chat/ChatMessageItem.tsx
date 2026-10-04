@@ -2,6 +2,7 @@ import React, {
   useState,
   useRef,
   useCallback,
+  useMemo,
   memo,
 } from 'react';
 import {
@@ -206,16 +207,42 @@ export const ChatMessageItem = memo(function ChatMessageItem({
     onOpenMobileActions(message);
   };
 
-  // Group reaction entries
-  const reactionsList = message.reactions
-    ? Object.entries(message.reactions)
-        .filter(([_, r]) => (r as any)?.count > 0)
-        .map(([emoji, r]) => ({
-          emoji: emoji as ReactionType,
-          count: (r as any).count as number,
-          reacted: (r as any).reacted as boolean,
-        }))
-    : [];
+  // Group reaction entries safely handling both number and object formats and emoji keys
+  const reactionsList = useMemo(() => {
+    if (!message.reactions || typeof message.reactions !== 'object') return [];
+
+    return Object.entries(message.reactions)
+      .map(([rawEmoji, value]) => {
+        let count = 0;
+        let reacted = false;
+
+        if (typeof value === 'number') {
+          count = value;
+        } else if (value && typeof value === 'object') {
+          count = Number((value as any).count) || 0;
+          reacted = Boolean((value as any).reacted);
+        }
+
+        if (count <= 0) return null;
+
+        const emojiKey = (
+          rawEmoji in EMOJI_MAP
+            ? rawEmoji
+            : Object.keys(EMOJI_MAP).find((k) => EMOJI_MAP[k as ReactionType] === rawEmoji) || 'heart'
+        ) as ReactionType;
+
+        const displayEmoji = EMOJI_MAP[emojiKey] || rawEmoji;
+
+        return {
+          key: rawEmoji,
+          emojiKey,
+          displayEmoji,
+          count,
+          reacted,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null && r.count > 0);
+  }, [message.reactions]);
 
   const swipeProgress = Math.min(1, Math.abs(swipeOffset) / 45);
   const isSwipeTriggerReady = Math.abs(swipeOffset) >= 45;
@@ -452,22 +479,22 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 isMine ? 'justify-end pr-1' : 'justify-start pl-1'
               }`}
             >
-              {reactionsList.map(({ emoji, count, reacted }) => (
+              {reactionsList.map(({ key, emojiKey, displayEmoji, count, reacted }) => (
                 <button
-                  key={emoji}
+                  key={key}
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onToggleReaction(message.id, emoji);
+                    onToggleReaction(message.id, emojiKey as AllowedEmoji);
                   }}
-                  className={`px-2 py-0.5 rounded-full text-[11px] sm:text-xs flex items-center gap-1 border transition-all cursor-pointer active:scale-95 ${
+                  className={`px-2.5 py-1 rounded-full text-xs flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 shadow-sm ${
                     reacted
-                      ? 'bg-[#FF3B47]/20 border-[#FF3B47]/50 text-white shadow-[0_0_8px_rgba(255,59,71,0.3)] font-semibold'
-                      : 'bg-[#121218]/90 border-white/10 text-white/80 hover:bg-white/10 hover:border-white/20 backdrop-blur-md'
+                      ? 'bg-[#FF3B47]/20 border-[#FF3B47]/60 text-white shadow-[0_0_8px_rgba(255,59,71,0.3)] font-semibold'
+                      : 'bg-[#181822]/95 border-white/10 text-white/90 hover:bg-white/10 hover:border-white/20 backdrop-blur-md'
                   }`}
                 >
-                  <span className="text-xs leading-none">{EMOJI_MAP[emoji]}</span>
-                  <span className="font-mono text-[10px] leading-none">{count}</span>
+                  <span className="text-xs leading-none">{displayEmoji}</span>
+                  <span className="font-mono text-[11px] font-semibold leading-none">{count}</span>
                 </button>
               ))}
 

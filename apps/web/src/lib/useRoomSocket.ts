@@ -119,7 +119,7 @@ export function useRoomSocket({
 
   // Subscribe to WebSocket events for this room
   useEffect(() => {
-    if (!isAuthenticated || !roomSlug) return;
+    if (!roomSlug) return;
 
     const handleEvent = (payload: WsServerEvent) => {
       // 1. New Message Broadcast
@@ -390,13 +390,11 @@ export function useRoomSocket({
   // Toggle Reaction with Optimistic Update + WebSocket + Resilient HTTP API
   const toggleReaction = useCallback(
     async (messageId: string, emoji: AllowedEmoji) => {
-      if (!user) return;
-
       // 1. Snapshot previous state for rollback if needed
-      const target = serverMapRef.current.get(messageId);
+      const target = serverMapRef.current.get(messageId) || pendingMapRef.current.get(messageId);
       const originalReactions = target ? { ...target.reactions } : undefined;
 
-      // 2. Immediate optimistic update
+      // 2. Immediate optimistic update (runs instantly for maximum responsiveness)
       if (target) {
         const prevSummary = target.reactions || createEmptyReactions();
         const currentEmojiState = prevSummary[emoji] || { count: 0, reacted: false };
@@ -413,6 +411,7 @@ export function useRoomSocket({
           reactions: nextSummary,
         });
         syncMessages();
+        onReactionUpdated?.(messageId, nextSummary);
       }
 
       // 3. Send WebSocket event
@@ -443,6 +442,7 @@ export function useRoomSocket({
               reactions: data.reactions,
             });
             syncMessages();
+            onReactionUpdated?.(messageId, data.reactions);
           }
         }
       } catch (err) {
@@ -453,10 +453,11 @@ export function useRoomSocket({
             reactions: originalReactions as ReactionSummary,
           });
           syncMessages();
+          onReactionUpdated?.(messageId, originalReactions as ReactionSummary);
         }
       }
     },
-    [user, roomSlug, syncMessages],
+    [roomSlug, syncMessages, onReactionUpdated],
   );
 
   return {
