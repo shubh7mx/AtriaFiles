@@ -164,11 +164,24 @@ roomsRouter.get('/', async (c) => {
     memberRoomIdSet = new Set(memberRows.map((r) => r.roomId));
   }
 
-  // Exclude standalone card products (confessions/collab) and private dm/thread rooms from the general rooms list
+  // Include public chat/feedback rooms, PLUS private collab_thread/dm rooms where currentUser is a member
   const allRooms = await db
     .select()
     .from(rooms)
-    .where(and(eq(rooms.isArchived, false), inArray(rooms.type, ['chat', 'feedback'])));
+    .where(
+      and(
+        eq(rooms.isArchived, false),
+        or(
+          inArray(rooms.type, ['chat', 'feedback']),
+          memberRoomIdSet.size > 0
+            ? and(
+                inArray(rooms.type, ['collab_thread', 'dm']),
+                inArray(rooms.id, Array.from(memberRoomIdSet)),
+              )
+            : sql`false`,
+        ),
+      ),
+    );
 
   // Get unread counts if user is signed in
   const unreadMap = new Map<string, number>();

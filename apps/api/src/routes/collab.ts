@@ -211,12 +211,40 @@ collabRouter.get('/posts', async (c) => {
     requestedCollabIds = new Set(reqs.map((r) => r.collabId));
   }
 
-  const posts: CollabPostDto[] = rows.map((r) => {
+  const posts: CollabPostDto[] = [];
+  for (const r of rows) {
     const spotsLeft = Math.max(0, r.spotsTotal - r.spotsTaken);
     const isCreator = r.authorId === user.id;
     const isMember = memberCollabIds.has(r.id);
 
-    return {
+    let threadSlug = r.threadRoomSlug;
+    if ((isCreator || isMember) && !threadSlug) {
+      // Auto-create room for squad if not present
+      const generatedSlug = `collab_${r.id.substring(0, 8)}`;
+      const [newRoom] = await db
+        .insert(rooms)
+        .values({
+          slug: generatedSlug,
+          name: r.title,
+          description: `Private workspace for project "${r.title}"`,
+          type: 'collab_thread' as const,
+          isLocked: false,
+          isArchived: false,
+        })
+        .onConflictDoNothing()
+        .returning();
+
+      if (newRoom) {
+        await db.update(collabPosts).set({ threadRoomId: newRoom.id }).where(eq(collabPosts.id, r.id));
+        await db.insert(roomMembers).values({ roomId: newRoom.id, userId: user.id }).onConflictDoNothing();
+        threadSlug = newRoom.slug;
+      }
+    } else if ((isCreator || isMember) && r.threadRoomId) {
+      // Ensure current user is in room_members
+      await db.insert(roomMembers).values({ roomId: r.threadRoomId, userId: user.id }).onConflictDoNothing();
+    }
+
+    posts.push({
       id: r.id,
       title: r.title,
       description: r.description,
@@ -234,10 +262,10 @@ collabRouter.get('/posts', async (c) => {
       isCreator,
       isMember,
       hasRequested: requestedCollabIds.has(r.id),
-      threadRoomSlug: (isCreator || isMember) ? (r.threadRoomSlug || undefined) : undefined,
+      threadRoomSlug: (isCreator || isMember) ? (threadSlug || undefined) : undefined,
       createdAt: r.createdAt.toISOString(),
-    };
-  });
+    });
+  }
 
   return c.json({ ok: true, posts });
 });

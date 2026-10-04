@@ -4,12 +4,12 @@ import { Link } from 'react-router-dom';
 import {
   Plus,
   Inbox,
-  Check,
   Briefcase,
   Edit2,
   Users,
   MessageSquare,
   UserMinus,
+  ArrowRight,
 } from 'lucide-react';
 import {
   Button,
@@ -393,6 +393,18 @@ export function CollabPage() {
             />
           </div>
 
+          {/* My Squads Quick Action Banner */}
+          {activeTab === 'my-projects' && myProjects.length > 0 && (
+            <div className="p-3.5 rounded-2xl bg-[#FF3B47]/10 border border-[#FF3B47]/25 flex items-center justify-between gap-3 text-xs backdrop-blur-xl">
+              <div className="flex items-center gap-2.5">
+                <MessageSquare className="w-4 h-4 text-[#FF5A66] shrink-0" />
+                <span className="text-white">
+                  You have <strong>{myProjects.length} active squad workspace{myProjects.length === 1 ? '' : 's'}</strong>. Click <strong>"Open Squad Chat"</strong> to collaborate in real-time or start a voice call.
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Category Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             {['All', ...COLLAB_CATEGORIES].map((cat) => (
@@ -469,13 +481,14 @@ export function CollabPage() {
                         </div>
 
                         {/* Open Workspace Chat & Voice Link */}
-                        {post.threadRoomSlug && (post.isCreator || post.isMember) && (
+                        {(post.isCreator || post.isMember) && (
                           <Link
-                            to={APP_ROUTES.room(post.threadRoomSlug)}
-                            className="px-3 py-1.5 rounded-xl bg-[#FF3B47]/15 hover:bg-[#FF3B47]/25 border border-[#FF3B47]/35 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_12px_rgba(255,59,71,0.2)] shrink-0"
+                            to={APP_ROUTES.room(post.threadRoomSlug || `collab_${post.id.substring(0, 8)}`)}
+                            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF3B47]/25 to-[#FF3B47]/15 hover:from-[#FF3B47]/35 hover:to-[#FF3B47]/25 border border-[#FF3B47]/40 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-[0_0_14px_rgba(255,59,71,0.2)] shrink-0 active:scale-95"
                           >
                             <MessageSquare className="w-3.5 h-3.5 text-[#FF5A66]" />
-                            <span>Workspace</span>
+                            <span>Open Squad Chat</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
                         )}
                       </div>
@@ -508,6 +521,14 @@ export function CollabPage() {
                         <div className="flex items-center gap-2">
                           {post.isCreator ? (
                             <>
+                              <Link
+                                to={APP_ROUTES.room(post.threadRoomSlug || `collab_${post.id.substring(0, 8)}`)}
+                                className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white text-xs font-semibold flex items-center gap-1.5 transition-all"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5 text-[#FF5A66]" />
+                                <span>Chat & Voice</span>
+                              </Link>
+
                               <Button
                                 variant="secondary"
                                 size="sm"
@@ -529,10 +550,13 @@ export function CollabPage() {
                               </Button>
                             </>
                           ) : post.isMember ? (
-                            <span className="text-xs text-[#30D158] font-semibold flex items-center gap-1">
-                              <Check className="w-4 h-4" />
-                              <span>Joined</span>
-                            </span>
+                            <Link
+                              to={APP_ROUTES.room(post.threadRoomSlug || `collab_${post.id.substring(0, 8)}`)}
+                              className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white text-xs font-semibold flex items-center gap-1.5 transition-all"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5 text-[#30D158]" />
+                              <span>Open Squad Chat</span>
+                            </Link>
                           ) : post.hasRequested ? (
                             <span className="text-xs text-[#8E8E9A] font-semibold">
                               Request Pending
