@@ -45,7 +45,7 @@ export function AdminPage() {
   const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<
-    'review' | 'requests' | 'users' | 'rooms' | 'terms' | 'audit' | 'stats'
+    'review' | 'first_year' | 'requests' | 'users' | 'rooms' | 'terms' | 'audit' | 'stats'
   >('review');
 
   const [userSearch, setUserSearch] = useState('');
@@ -67,6 +67,26 @@ export function AdminPage() {
     queryKey: ['mod', 'review-queue'],
     queryFn: async () => {
       const res = await fetch('/api/mod/review-queue', { credentials: 'include' });
+      return res.json();
+    },
+    refetchInterval: 10_000,
+  });
+
+  // 1b. First-Year Verification Requests Query
+  const { data: firstYearData, isLoading: isFirstYearLoading } = useQuery<{
+    ok: boolean;
+    requests: Array<{
+      id: string;
+      admissionNumber: string;
+      email: string;
+      branch: string;
+      status: string;
+      createdAt: string;
+    }>;
+  }>({
+    queryKey: ['admin', 'first-year-requests'],
+    queryFn: async () => {
+      const res = await fetch('/api/admin/first-year-requests', { credentials: 'include' });
       return res.json();
     },
     refetchInterval: 10_000,
@@ -135,10 +155,32 @@ export function AdminPage() {
       roomsCount: number;
     };
   }>({
-    queryKey: ['admin', 'stats'],
+    queryKey: ['mod', 'stats'],
     queryFn: async () => {
-      const res = await fetch('/api/admin/stats', { credentials: 'include' });
-      return res.json();
+      const res = await fetch('/api/mod/stats', { credentials: 'include' });
+      const data = await res.json();
+      if (!data.ok || !data.stats) {
+        return {
+          ok: true,
+          stats: {
+            usersCount: 0,
+            messagesCount: 0,
+            confessionsCount: 0,
+            collabCount: 0,
+            roomsCount: 0,
+          },
+        };
+      }
+      return {
+        ok: true,
+        stats: {
+          usersCount: data.stats.totalUsers || 0,
+          messagesCount: data.stats.totalMessages || 0,
+          confessionsCount: data.stats.totalConfessions || 0,
+          collabCount: data.stats.totalCollabs || 0,
+          roomsCount: data.stats.openReports || 0,
+        },
+      };
     },
   });
 
@@ -199,6 +241,46 @@ export function AdminPage() {
       toast.info('Rejected', 'Confession declined.');
       queryClient.invalidateQueries({ queryKey: ['mod', 'review-queue'] });
     },
+  });
+
+  const approveFirstYearMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/admin/first-year-requests/${id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to approve');
+      return data;
+    },
+    onSuccess: () => {
+      toast.success('Approved', 'First-year student verified and welcome email dispatched.');
+      queryClient.invalidateQueries({ queryKey: ['admin', 'first-year-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['mod', 'audit-log'] });
+    },
+    onError: (err: Error) => toast.danger('Approval Failed', err.message),
+  });
+
+  const rejectFirstYearMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/admin/first-year-requests/${id}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ reason: 'Admission details unverified' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reject');
+      return data;
+    },
+    onSuccess: () => {
+      toast.info('Rejected', 'Verification request declined.');
+      queryClient.invalidateQueries({ queryKey: ['admin', 'first-year-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['mod', 'audit-log'] });
+    },
+    onError: (err: Error) => toast.danger('Rejection Failed', err.message),
   });
 
   // Room Request Approve / Reject
@@ -343,6 +425,7 @@ export function AdminPage() {
 
   const reportedItems = queueData?.reportedItems || [];
   const pendingConfessions = queueData?.pendingConfessions || [];
+  const firstYearRequests = firstYearData?.requests || [];
   const roomRequests = roomReqData?.requests || [];
   const usersList = usersData?.users || [];
   const terms = termsData?.terms || [];
@@ -389,6 +472,11 @@ export function AdminPage() {
                   id: 'review',
                   label: `Review Queue (${reportedItems.length + pendingConfessions.length})`,
                   icon: <Icon icon={AlertTriangle} size={16} />,
+                },
+                {
+                  id: 'first_year',
+                  label: `First-Year Approvals (${firstYearRequests.length})`,
+                  icon: <Icon icon={Users} size={16} />,
                 },
                 {
                   id: 'requests',
@@ -506,6 +594,66 @@ export function AdminPage() {
                 )}
               </Section>
             </Stack>
+          )}
+
+          {/* TAB 1B: First-Year Approvals */}
+          {activeTab === 'first_year' && (
+            <Section gap={12}>
+              <Label variant="section">FIRST-YEAR ADMISSION VERIFICATIONS ({firstYearRequests.length})</Label>
+              {isFirstYearLoading ? (
+                <Card>
+                  <Skeleton className="h-16 w-full rounded" />
+                </Card>
+              ) : firstYearRequests.length === 0 ? (
+                <Card className="text-center py-8">
+                  <Text variant="caption" muted>
+                    Zero first-year verification applications pending review.
+                  </Text>
+                </Card>
+              ) : (
+                <Stack gap={8}>
+                  {firstYearRequests.map((req) => (
+                    <Card key={req.id}>
+                      <Stack gap={8}>
+                        <Cluster justify="between" align="center">
+                          <div>
+                            <span className="text-sm font-bold text-white font-sans">
+                              {req.email}
+                            </span>
+                            <span className="text-xs text-[#8E8E9A] block mt-0.5">
+                              Branch: <strong className="text-[#ECECF1]">{req.branch}</strong> · Adm No: <strong className="font-mono text-[#ECECF1]">{req.admissionNumber}</strong>
+                            </span>
+                          </div>
+                          <Badge variant="neutral" size="sm">
+                            {req.status.toUpperCase()}
+                          </Badge>
+                        </Cluster>
+
+                        <Cluster justify="end" gap={8} className="pt-2 border-t border-white/5">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => rejectFirstYearMutation.mutate(req.id)}
+                            disabled={rejectFirstYearMutation.isPending}
+                          >
+                            Decline
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => approveFirstYearMutation.mutate(req.id)}
+                            disabled={approveFirstYearMutation.isPending}
+                            className="shadow-[0_0_12px_rgba(255,59,71,0.35)]"
+                          >
+                            Approve &amp; Send Welcome Email
+                          </Button>
+                        </Cluster>
+                      </Stack>
+                    </Card>
+                  ))}
+                </Stack>
+              )}
+            </Section>
           )}
 
           {/* TAB 2: Room Requests */}

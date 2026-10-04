@@ -99,3 +99,45 @@ export const inviteRedemptions = pgTable(
     index('invite_redemptions_batch_user_idx').on(table.batchId, table.userId),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// 33. First-Year Student Verification Requests & Allowlist
+// ---------------------------------------------------------------------------
+export const firstYearVerifications = pgTable(
+  'first_year_verifications',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    admissionNumberEncrypted: text('admission_number_encrypted').notNull(),
+    emailHash: varchar('email_hash', { length: 64 }).notNull(),
+    deliveryEmailEncrypted: text('delivery_email_encrypted').notNull(),
+    branch: varchar('branch', { length: 64 }).notNull(),
+    status: varchar('status', { length: 24 }).notNull().default('pending'), // 'pending' | 'approved' | 'rejected'
+    adminNote: text('admin_note'),
+    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('first_year_verifications_email_hash_idx').on(table.emailHash),
+    index('first_year_verifications_status_idx').on(table.status),
+  ],
+);
+
+export const firstYearAllowlist = pgTable(
+  'first_year_allowlist',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    emailHash: varchar('email_hash', { length: 64 }).notNull().unique(),
+    deliveryEmailEncrypted: text('delivery_email_encrypted').notNull(),
+    branch: varchar('branch', { length: 64 }).notNull(),
+    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index('first_year_allowlist_email_hash_idx').on(table.emailHash),
+  ],
+);

@@ -636,3 +636,55 @@ export async function sendCollabAcceptedEmail(
     html: htmlContent,
   });
 }
+
+/**
+ * 9. First-Year Student Verification Welcome Email
+ */
+export async function sendFirstYearWelcomeEmail(
+  toEmail: string,
+  branch: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const textContent = [
+    'Welcome to AtriaFiles_ go crazy!',
+    '',
+    `Your first-year student verification for ${branch} has been approved by campus admins.`,
+    'Your email address is now whitelisted for instant single-use OTP login.',
+    '',
+    'Log in to your student enclave: https://beta.atriafiles.social/login',
+    '',
+    '-- AtriaFiles',
+    'Independent student project. Not affiliated with any institution.',
+  ].join('\n');
+
+  const bodyHtml = `
+    <p class="desc">
+      Your first-year admission verification for <strong>${branch}</strong> was approved!
+    </p>
+    <div class="code-box" style="text-align: center; padding: 20px; font-weight: bold; color: #FFFFFF; font-size: 16px; border-color: rgba(48, 209, 88, 0.4);">
+      Welcome to AtriaFiles_ go crazy! 🚀
+    </div>
+    <p class="desc" style="font-size: 13px;">
+      Your personal email is now unlocked. Use it to sign in anytime and receive your anonymous pseudonym handle.
+    </p>
+    <div style="text-align: center; margin: 24px 0 12px 0;">
+      <a href="https://beta.atriafiles.social/login" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 28px; border-radius: 10px; font-size: 14px; display: inline-block; box-shadow: 0 0 16px rgba(229, 32, 47, 0.5);">
+        Enter AtriaFiles →
+      </a>
+    </div>
+  `;
+
+  const htmlContent = buildEnclaveEmailHtml({
+    eyebrow: 'CLEARANCE GRANTED',
+    title: 'Welcome to AtriaFiles_',
+    bodyHtml,
+  });
+
+  return await sendWithRetry({
+    from: env.SMTP_FROM,
+    to: toEmail,
+    replyTo: env.SMTP_REPLY_TO,
+    subject: `Welcome to AtriaFiles_ go crazy!`,
+    text: textContent,
+    html: htmlContent,
+  });
+}

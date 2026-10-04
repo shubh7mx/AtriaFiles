@@ -337,6 +337,91 @@ adminModRouter.post('/action/target', async (c) => {
 });
 
 /**
+ * POST /api/mod/confessions/:id/approve
+ * Direct confession approve handler.
+ */
+adminModRouter.post('/confessions/:id/approve', async (c) => {
+  const modUser = c.get('user')!;
+  const confessionId = c.req.param('id');
+
+  const [target] = await db.select().from(confessions).where(eq(confessions.id, confessionId)).limit(1);
+  if (!target) {
+    return c.json({ ok: false, error: 'Confession not found' }, 404);
+  }
+
+  await db.update(confessions).set({ status: 'approved', updatedAt: new Date() }).where(eq(confessions.id, confessionId));
+
+  // Write audit log
+  await db.insert(modActions).values({
+    actorId: modUser.id,
+    action: 'confession_approved',
+    targetType: 'confession',
+    targetId: confessionId,
+    note: 'Confession approved into public feed',
+  });
+
+  return c.json({ ok: true, message: 'Confession approved.' });
+});
+
+/**
+ * POST /api/mod/confessions/:id/reject
+ * Direct confession reject handler.
+ */
+adminModRouter.post('/confessions/:id/reject', async (c) => {
+  const modUser = c.get('user')!;
+  const confessionId = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  const note = body.reason || body.note || 'Violates community guidelines';
+
+  const [target] = await db.select().from(confessions).where(eq(confessions.id, confessionId)).limit(1);
+  if (!target) {
+    return c.json({ ok: false, error: 'Confession not found' }, 404);
+  }
+
+  await db.update(confessions).set({ status: 'rejected', updatedAt: new Date() }).where(eq(confessions.id, confessionId));
+
+  // Write audit log
+  await db.insert(modActions).values({
+    actorId: modUser.id,
+    action: 'confession_rejected',
+    targetType: 'confession',
+    targetId: confessionId,
+    note,
+  });
+
+  return c.json({ ok: true, message: 'Confession rejected.' });
+});
+
+/**
+ * POST /api/mod/reports/:id/resolve
+ * Direct report resolve / dismiss handler.
+ */
+adminModRouter.post('/reports/:id/resolve', async (c) => {
+  const modUser = c.get('user')!;
+  const reportId = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  const action = body.action || 'dismiss'; // 'dismiss' | 'action'
+
+  const [report] = await db.select().from(reports).where(eq(reports.id, reportId)).limit(1);
+  if (!report) {
+    return c.json({ ok: false, error: 'Report not found' }, 404);
+  }
+
+  const newStatus = action === 'dismiss' ? 'dismissed' : 'actioned';
+  await db.update(reports).set({ status: newStatus }).where(eq(reports.id, reportId));
+
+  await db.insert(modActions).values({
+    actorId: modUser.id,
+    action: `report_${newStatus}`,
+    targetType: report.targetType,
+    targetId: report.targetId,
+    note: `Report ${newStatus} by moderator`,
+  });
+
+  return c.json({ ok: true, message: `Report ${newStatus}.` });
+});
+
+/**
  * POST /api/mod/action/user
  * Mute (15m / 1h / 24h), Shadow-ban, Ban, Unban, Role change.
  */

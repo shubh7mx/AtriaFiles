@@ -11,12 +11,14 @@ import {
   contentAppeals,
   rooms,
   facultyAllowlist,
+  firstYearVerifications,
+  firstYearAllowlist,
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { requirePermission, requireFreshReAuth } from '../middlewares/admin-guard.js';
 import { generateInviteCode } from '../lib/invite-engine.js';
-import { hashEmail } from '../lib/crypto.js';
-import { sendGrievanceResolutionEmail } from '../lib/mailer.js';
+import { hashEmail, decryptEmail } from '../lib/crypto.js';
+import { sendGrievanceResolutionEmail, sendFirstYearWelcomeEmail } from '../lib/mailer.js';
 
 export const adminRouter = new Hono<AppEnv>();
 
@@ -243,8 +245,109 @@ adminRouter.post('/grievances/:id/resolve', requireAuth, requirePermission('canR
 });
 
 // ---------------------------------------------------------------------------
-// 4. ONBOARDING, INVITE BATCHES & FACULTY HASH CSV IMPORT (Admin Only)
+// 4. ONBOARDING, FIRST-YEAR VERIFICATIONS & INVITE BATCHES
 // ---------------------------------------------------------------------------
+adminRouter.get('/first-year-requests', requireAuth, requirePermission('canManageOnboarding'), async (c) => {
+  const requests = await db
+    .select()
+    .from(firstYearVerifications)
+    .where(eq(firstYearVerifications.status, 'pending'))
+    .orderBy(desc(firstYearVerifications.createdAt));
+
+  const items = requests.map((r) => ({
+    id: r.id,
+    admissionNumber: decryptEmail(r.admissionNumberEncrypted) || '***',
+    email: decryptEmail(r.deliveryEmailEncrypted) || '***',
+    branch: r.branch,
+    status: r.status,
+    createdAt: r.createdAt.toISOString(),
+  }));
+
+  return c.json({ ok: true, requests: items });
+});
+
+adminRouter.post('/first-year-requests/:id/approve', requireAuth, requirePermission('canManageOnboarding'), async (c) => {
+  const modUser = c.get('user')!;
+  const id = c.req.param('id');
+
+  const [req] = await db
+    .select()
+    .from(firstYearVerifications)
+    .where(eq(firstYearVerifications.id, id))
+    .limit(1);
+
+  if (!req) {
+    return c.json({ ok: false, error: 'Verification request not found' }, 404);
+  }
+
+  // 1. Mark request approved
+  await db
+    .update(firstYearVerifications)
+    .set({
+      status: 'approved',
+      decidedBy: modUser.id,
+      decidedAt: new Date(),
+    })
+    .where(eq(firstYearVerifications.id, id));
+
+  // 2. Add to first-year allowlist
+  await db
+    .insert(firstYearAllowlist)
+    .values({
+      emailHash: req.emailHash,
+      deliveryEmailEncrypted: req.deliveryEmailEncrypted,
+      branch: req.branch,
+      approvedBy: modUser.id,
+    })
+    .onConflictDoNothing();
+
+  // 3. Dispatch welcome email: "Welcome to AtriaFiles_ go crazy!"
+  const emailAddress = decryptEmail(req.deliveryEmailEncrypted);
+  if (emailAddress) {
+    sendFirstYearWelcomeEmail(emailAddress, req.branch).catch((err) => {
+      console.warn('[firstYearWelcome] Failed to dispatch email:', err);
+    });
+  }
+
+  // 4. Audit Log
+  await db.insert(modActions).values({
+    actorId: modUser.id,
+    action: 'approve_first_year_student',
+    targetType: 'first_year_verification',
+    targetId: id,
+    note: `Approved first-year admission verification for branch ${req.branch}`,
+  });
+
+  return c.json({ ok: true, message: 'Student verification approved and welcome email dispatched.' });
+});
+
+adminRouter.post('/first-year-requests/:id/reject', requireAuth, requirePermission('canManageOnboarding'), async (c) => {
+  const modUser = c.get('user')!;
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+  const adminNote = body.reason || body.note || 'Invalid admission number or details';
+
+  await db
+    .update(firstYearVerifications)
+    .set({
+      status: 'rejected',
+      adminNote,
+      decidedBy: modUser.id,
+      decidedAt: new Date(),
+    })
+    .where(eq(firstYearVerifications.id, id));
+
+  await db.insert(modActions).values({
+    actorId: modUser.id,
+    action: 'reject_first_year_student',
+    targetType: 'first_year_verification',
+    targetId: id,
+    note: adminNote,
+  });
+
+  return c.json({ ok: true, message: 'Student verification rejected.' });
+});
+
 adminRouter.get('/onboarding/batches', requireAuth, requirePermission('canManageOnboarding'), async (c) => {
   const batches = await db.select().from(inviteBatches).orderBy(desc(inviteBatches.createdAt));
   return c.json({ ok: true, batches });

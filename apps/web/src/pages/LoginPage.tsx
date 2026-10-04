@@ -18,6 +18,7 @@ import {
   GlowCard,
   AmbientBackground,
   Eyebrow,
+  SheetModal,
 } from '../components/ui';
 import { useAuth, type UserSession } from '../lib/auth';
 
@@ -39,7 +40,47 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Resend cooldown timer
+  const [isFirstYearModalOpen, setIsFirstYearModalOpen] = useState(false);
+  const [fyAdmissionNo, setFyAdmissionNo] = useState('');
+  const [fyEmail, setFyEmail] = useState('');
+  const [fyBranch, setFyBranch] = useState('');
+  const [fySubmitting, setFySubmitting] = useState(false);
+
+  const handleFirstYearSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fyAdmissionNo.trim() || !fyEmail.trim() || !fyBranch.trim()) {
+      toast.danger('Missing Fields', 'Please fill out all verification fields.');
+      return;
+    }
+
+    setFySubmitting(true);
+    try {
+      const res = await fetch('/api/auth/first-year-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          admissionNumber: fyAdmissionNo.trim(),
+          email: fyEmail.trim().toLowerCase(),
+          branch: fyBranch.trim(),
+        }),
+      });
+      const data = await res.json();
+      setFySubmitting(false);
+
+      if (data.ok) {
+        toast.success('Verification Submitted', data.message || 'Request queued for review.');
+        setIsFirstYearModalOpen(false);
+        setFyAdmissionNo('');
+        setFyEmail('');
+        setFyBranch('');
+      } else {
+        toast.danger('Submission Failed', data.error || 'Could not submit verification.');
+      }
+    } catch (err: any) {
+      setFySubmitting(false);
+      toast.danger('Network Error', err?.message || 'Failed to submit verification.');
+    }
+  };
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // Handle reveal state
@@ -76,22 +117,13 @@ export function LoginPage() {
     }
 
     const normalized = email.trim().toLowerCase();
-    const isAllowedDomain =
-      normalized.endsWith('@atria.edu') ||
-      normalized.endsWith('@students.atria.edu') ||
-      normalized.endsWith('@atria.edu.in');
-
-    if (!isAllowedDomain) {
-      setErrorMsg('Only @atria.edu, @students.atria.edu, or @atria.edu.in email addresses are permitted.');
-      return;
-    }
 
     setIsLoading(true);
     const result = await requestOtp(normalized);
     setIsLoading(false);
 
     if (result.ok) {
-      toast.success('Access Code Sent', 'Check your college inbox.');
+      toast.success('Access Code Sent', 'Check your inbox for the 6-digit code.');
       setStep('otp');
       setResendCooldown(45);
     } else {
@@ -265,6 +297,16 @@ export function LoginPage() {
               >
                 Send Access Code
               </Button>
+
+              <div className="pt-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setIsFirstYearModalOpen(true)}
+                  className="text-xs text-[#8E8E9A] hover:text-[#FF5A66] transition-colors font-sans cursor-pointer"
+                >
+                  First-Year Student without @atria.edu email? <span className="underline font-semibold">Apply for Access →</span>
+                </button>
+              </div>
             </form>
           )}
 
@@ -447,6 +489,84 @@ export function LoginPage() {
 
         {/* Universal Disclaimer */}
         <Disclaimer variant="short" />
+
+        {/* First-Year Student Admission Verification Modal */}
+        <SheetModal
+          isOpen={isFirstYearModalOpen}
+          onClose={() => setIsFirstYearModalOpen(false)}
+          title="First-Year Student Verification"
+          description="Apply for verified campus access before official college email allocation."
+        >
+          <form onSubmit={handleFirstYearSubmit} className="space-y-4 text-left font-sans select-none">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white">
+                Admission / Application Number
+              </label>
+              <Input
+                type="text"
+                value={fyAdmissionNo}
+                onChange={(e) => setFyAdmissionNo(e.target.value)}
+                placeholder="e.g. 2026-ADM-9841"
+                required
+                className="font-mono text-sm"
+              />
+              <p className="text-[11px] text-[#8E8E9A] italic">
+                Only for verification, aren&apos;t stored permanently.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white">
+                Personal Email Address
+              </label>
+              <Input
+                type="email"
+                value={fyEmail}
+                onChange={(e) => setFyEmail(e.target.value)}
+                placeholder="e.g. student.personal@gmail.com"
+                required
+                className="font-sans text-sm"
+              />
+              <p className="text-[11px] text-[#8E8E9A]">
+                You will receive your approval confirmation &amp; access code here.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white">
+                Academic Branch / Department
+              </label>
+              <Input
+                type="text"
+                value={fyBranch}
+                onChange={(e) => setFyBranch(e.target.value)}
+                placeholder="e.g. Computer Science (AI & ML)"
+                required
+                className="font-sans text-sm"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-white/10 flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsFirstYearModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={fySubmitting}
+                className="shadow-[0_0_12px_rgba(255,59,71,0.35)]"
+              >
+                Submit Application
+              </Button>
+            </div>
+          </form>
+        </SheetModal>
       </div>
     </PageTransition>
   );

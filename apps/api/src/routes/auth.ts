@@ -3,7 +3,7 @@ import { setCookie, deleteCookie } from 'hono/cookie';
 import { requestOtpSchema, verifyOtpSchema } from '@atrifiles/shared';
 import { env } from '../config.js';
 import { db } from '../db/connection.js';
-import { users, otpCodes, sessions } from '../db/schema/index.js';
+import { users, otpCodes, sessions, firstYearAllowlist, firstYearVerifications } from '../db/schema/index.js';
 import { hashEmail, hashSecret, generateRandomHandle, encryptEmail } from '../lib/crypto.js';
 import { rateLimiter, generateOtpCode, generateSessionToken } from '../lib/rate-limiter.js';
 import { sendOtpEmail } from '../lib/mailer.js';
@@ -70,12 +70,24 @@ authRouter.post('/request-otp', async (c) => {
     );
   }
 
-  // Domain check against ALLOWED_EMAIL_DOMAINS
+  // Domain check against ALLOWED_EMAIL_DOMAINS OR First-Year Allowlist
   const isDomainAllowed = env.ALLOWED_EMAIL_DOMAINS.some(
     (allowed) => emailDomain === allowed || emailDomain.endsWith(`.${allowed}`),
   );
 
+  let isFirstYearAllowed = false;
   if (!isDomainAllowed) {
+    const [allowedRow] = await db
+      .select()
+      .from(firstYearAllowlist)
+      .where(eq(firstYearAllowlist.emailHash, emailHash))
+      .limit(1);
+    if (allowedRow) {
+      isFirstYearAllowed = true;
+    }
+  }
+
+  if (!isDomainAllowed && !isFirstYearAllowed) {
     // Return generic response to avoid enumeration
     return c.json(GENERIC_OTP_SUCCESS, 200);
   }
@@ -265,6 +277,25 @@ authRouter.post('/verify-otp', async (c) => {
       .where(eq(users.id, user.id));
   }
 
+  // If first-year user, update cohort and verification level
+  try {
+    const [firstYearRow] = await db
+      .select()
+      .from(firstYearAllowlist)
+      .where(eq(firstYearAllowlist.emailHash, emailHash))
+      .limit(1);
+    if (firstYearRow && user) {
+      await db
+        .update(users)
+        .set({
+          branchCode: firstYearRow.branch,
+          verificationLevel: 'admin_approved',
+          cohortYear: new Date().getFullYear(),
+        })
+        .where(eq(users.id, user.id));
+    }
+  } catch {}
+
   // Create session (30-day sliding expiry)
   const { rawToken, tokenHash } = generateSessionToken();
   const sessionExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -368,6 +399,66 @@ meRouter.post('/accept-rules', requireAuth, async (c) => {
     .where(eq(users.id, user.id));
 
   return c.json({ ok: true, rulesAccepted: true });
+});
+
+/**
+ * POST /api/auth/first-year-request
+ * Submit first-year verification request for personal email allowlist.
+ */
+authRouter.post('/first-year-request', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const admissionNumber = typeof body.admissionNumber === 'string' ? body.admissionNumber.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const branch = typeof body.branch === 'string' ? body.branch.trim() : '';
+
+  if (!admissionNumber || admissionNumber.length < 3) {
+    return c.json({ ok: false, error: 'Please enter a valid admission / application number.' }, 400);
+  }
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return c.json({ ok: false, error: 'Please enter a valid email address.' }, 400);
+  }
+
+  if (!branch || branch.length < 2) {
+    return c.json({ ok: false, error: 'Please specify your academic department / branch.' }, 400);
+  }
+
+  const emailHash = hashEmail(email);
+
+  // Check if already in allowlist
+  const [existingAllowed] = await db
+    .select()
+    .from(firstYearAllowlist)
+    .where(eq(firstYearAllowlist.emailHash, emailHash))
+    .limit(1);
+
+  if (existingAllowed) {
+    return c.json({ ok: true, message: 'Your email is already approved! You can sign in directly with OTP.' });
+  }
+
+  // Check if already pending
+  const [existingPending] = await db
+    .select()
+    .from(firstYearVerifications)
+    .where(and(eq(firstYearVerifications.emailHash, emailHash), eq(firstYearVerifications.status, 'pending')))
+    .limit(1);
+
+  if (existingPending) {
+    return c.json({ ok: true, message: 'Your verification request is currently under review by campus admins.' });
+  }
+
+  await db.insert(firstYearVerifications).values({
+    admissionNumberEncrypted: encryptEmail(admissionNumber),
+    emailHash,
+    deliveryEmailEncrypted: encryptEmail(email),
+    branch,
+    status: 'pending',
+  });
+
+  return c.json({
+    ok: true,
+    message: 'Verification submitted! Once campus admins approve your admission details, you will receive a welcome email to sign in.',
+  });
 });
 
 /**
