@@ -244,7 +244,7 @@ export function HomePage() {
                     "{hotConfession.body}"
                   </p>
                   <div className="flex items-center justify-between text-[11px] text-[#8E8E9A] font-mono pt-1">
-                    <span>❤️ {hotConfession.reactionCount || hotConfession.score || 0} student reactions</span>
+                    <span>❤️ {hotConfession.score || 0} student reactions</span>
                     <span className="text-[#E5202F] font-sans font-semibold">View Confessions &rarr;</span>
                   </div>
                 </Link>

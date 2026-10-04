@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Flame,
@@ -7,7 +7,6 @@ import {
   ArrowBigDown,
   MessageSquare,
   Share2,
-  Lock,
 } from 'lucide-react';
 import {
   Button,
@@ -182,7 +181,9 @@ export function ConfessionsPage() {
             {isLoading ? (
               <div className="space-y-4">
                 {[1, 2, 3].map((i) => (
-                  <GlowCard key={i} intensity="low" className="p-5 h-36 animate-pulse bg-white/[0.02]" />
+                  <GlowCard key={i} intensity="low" className="p-5 h-36 animate-pulse bg-white/[0.02]">
+                    <div className="w-full h-full" />
+                  </GlowCard>
                 ))}
               </div>
             ) : confessionsList.length === 0 ? (
