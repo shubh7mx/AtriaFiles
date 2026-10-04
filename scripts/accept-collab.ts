@@ -49,7 +49,6 @@ async function runAcceptanceSuite(runNumber: number) {
 
   const creatorA = await createCollabUser('CreatorA');
   const requesterB = await createCollabUser('RequesterB');
-  const outsiderC = await createCollabUser('OutsiderC');
 
   const postJson = (url: string, cookie: string, data: any) => {
     fs.writeFileSync('temp_payload.json', JSON.stringify(data), 'utf-8');
@@ -87,19 +86,18 @@ async function runAcceptanceSuite(runNumber: number) {
     // 3. Creator A posts a squad project with spotsTotal = 2
     console.log('[3/8] Creator A posting project listing with 2 spots...');
     const postRes = postJson(`${BASE_URL}/api/collab/posts`, creatorA.rawToken, {
-      title: `Autonomous Drone Navigation ${Date.now()}`,
+      title: 'Autonomous Drone Navigation System',
       description: 'Building custom PX4 drone firmware for campus surveillance and mapping.',
       category: 'Side project',
       meetingMode: 'Online',
       semester: 5,
       branch: 'Computer Science',
-      tags: ['Drone', 'ROS', 'C++'],
+      tags: ['Drone', 'ROS', 'Cpp'],
       spotsTotal: 2,
       deadlineDays: 30,
     });
     if (!postRes.ok) throw new Error(`Post creation failed: ${JSON.stringify(postRes)}`);
     const postId = postRes.postId;
-    const threadRoomSlug = postRes.threadRoomSlug;
 
     // 4. Requester B fetches public listings (asserting zero handle leaks)
     console.log('[4/8] Requester B querying public listings & verifying anti-leak invariants...');

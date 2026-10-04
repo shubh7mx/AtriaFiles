@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -6,6 +6,7 @@ import {
   Inbox,
   Check,
   Briefcase,
+  Edit2,
 } from 'lucide-react';
 import {
   Button,
@@ -71,7 +72,7 @@ export function CollabPage() {
   const [postSpots, setPostSpots] = useState(3);
   const [postDeadlineDays] = useState(30);
 
-  // Filter & Search states
+  // Filter state
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   // 1. Fetch Separate Collab Profile
@@ -85,6 +86,17 @@ export function CollabPage() {
   });
 
   const myProfile = profileData?.profile;
+
+  // Sync profile form fields with existing profile
+  useEffect(() => {
+    if (myProfile) {
+      setProfileName(myProfile.displayName);
+      setProfileSemester(myProfile.semester);
+      setProfileBranch(myProfile.branch);
+      setProfileSkills(myProfile.skills || []);
+      setProfileSafetyAck(true);
+    }
+  }, [myProfile]);
 
   // 2. Fetch Public Collab Projects
   const { data: postsData, isLoading: isPostsLoading } = useQuery<{ ok: boolean; posts: CollabPostDto[] }>({
@@ -126,7 +138,7 @@ export function CollabPage() {
       return data;
     },
     onSuccess: () => {
-      toast.success('Collab Identity Active', 'Your separate project profile is ready.');
+      toast.success('Collab Identity Saved', 'Your separate project profile has been updated.');
       setIsProfileModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ['collab', 'profile'] });
     },
@@ -251,18 +263,54 @@ export function CollabPage() {
             title="Project Collab"
             description="Find teammates for hackathons, study groups, and side projects with separate privacy-safe identities."
             actions={
-              <Button
-                variant="primary"
-                size="sm"
-                data-testid="collab-create-trigger"
-                leftIcon={<Plus className="w-4 h-4" />}
-                onClick={handleStartPost}
-                className="shadow-[0_0_16px_rgba(229,32,47,0.35)]"
-              >
-                Post a Project
-              </Button>
+              <div className="flex items-center gap-2">
+                {myProfile && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Edit2 className="w-3.5 h-3.5" />}
+                    onClick={() => setIsProfileModalOpen(true)}
+                    className="text-xs"
+                  >
+                    Edit Collab Identity
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-testid="collab-create-trigger"
+                  leftIcon={<Plus className="w-4 h-4" />}
+                  onClick={handleStartPost}
+                  className="shadow-[0_0_16px_rgba(229,32,47,0.35)]"
+                >
+                  Post a Project
+                </Button>
+              </div>
             }
           />
+
+          {/* Active Identity Summary Pill */}
+          {myProfile && (
+            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3 select-none">
+              <div className="flex items-center gap-2.5">
+                <Avatar name={myProfile.displayName} size="xs" />
+                <div className="text-xs">
+                  <span className="text-white font-bold">Appearing as: {myProfile.displayName}</span>
+                  <span className="text-[#8E8E9A] block text-[11px]">
+                    Sem {myProfile.semester} &bull; {myProfile.branch} {myProfile.skills?.length > 0 ? `(${myProfile.skills.join(', ')})` : ''}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(true)}
+                className="text-xs font-semibold text-[#FF5A66] hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+                <span>Edit</span>
+              </button>
+            </div>
+          )}
 
           {/* Segmented Tabs: Explore vs My Projects */}
           <Tabs
@@ -398,7 +446,7 @@ export function CollabPage() {
       <SheetModal
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
-        title="Collab Identity Setup"
+        title="Collab Identity Profile"
         description="Separate project identity. Teammates only see this name."
       >
         <form
@@ -597,9 +645,27 @@ export function CollabPage() {
         title="Request to Join Squad"
       >
         <div className="space-y-4 text-left font-sans">
-          <Notice variant="neutral" title="Shared Details">
-            You will appear as: <strong className="text-white">{myProfile?.displayName || 'Student'}</strong>, Sem {myProfile?.semester} &bull; {myProfile?.branch}. Your AtriaFiles username remains hidden.
-          </Notice>
+          <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Avatar name={myProfile?.displayName || 'Student'} size="xs" />
+                <span className="text-white font-bold">
+                  Appearing as: {myProfile?.displayName || 'Student'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProfileModalOpen(true)}
+                className="text-xs text-[#FF5A66] hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+                <span>Change</span>
+              </button>
+            </div>
+            <span className="text-[#8E8E9A] block">
+              Sem {myProfile?.semester} &bull; {myProfile?.branch} {myProfile?.skills?.length ? `(${myProfile.skills.join(', ')})` : ''}
+            </span>
+          </div>
 
           <FormField label="Note to Host" optional helperText="Share relevant experience or what part you want to build (max 200 chars).">
             <Textarea
