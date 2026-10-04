@@ -326,14 +326,6 @@ confessionsRouter.post('/:id/vote', async (c) => {
     return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Confession not found' } }, 404);
   }
 
-  // Prevent author from voting on their own confession
-  if (targetConfession.authorId === user.id) {
-    return c.json({
-      ok: false,
-      error: { code: 'SELF_VOTE_PROHIBITED', message: 'You cannot vote on your own confession' },
-    }, 422);
-  }
-
   const [existingVote] = await db
     .select()
     .from(confessionVotes)

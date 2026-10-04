@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   MessageSquare,
-  TrendingUp,
   Flame,
   Users,
   ArrowRight,
@@ -204,24 +203,6 @@ export function HomePage() {
       onlineCount: brutalRoom?.onlineCount || 0,
       icon: Flame,
       isBoard: true,
-    },
-    {
-      name: 'Freshers Hub',
-      slug: 'freshers',
-      description: 'First-year survival guide, syllabus guidance, and campus life.',
-      path: '/rooms/freshers',
-      onlineCount: findRoom('freshers')?.onlineCount || 0,
-      icon: Users,
-      isBoard: false,
-    },
-    {
-      name: 'Placements & Internships',
-      slug: 'placements',
-      description: 'Interview stories, referral drops, and placement prep.',
-      path: '/rooms/placements',
-      onlineCount: findRoom('placements')?.onlineCount || 0,
-      icon: TrendingUp,
-      isBoard: false,
     },
   ];
 

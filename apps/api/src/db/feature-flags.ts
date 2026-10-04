@@ -17,7 +17,7 @@ export const DEFAULT_LAUNCH_FLAGS: LaunchFeatureFlags = {
   voice_enabled: true,
   voice_teaser_enabled: false,
   stages_enabled: true,
-  messages_enabled: false,
+  messages_enabled: true,
   email_notifications_enabled: false,
   share_cards_enabled: false,
   gifs_enabled: true,

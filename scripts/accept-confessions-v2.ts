@@ -97,26 +97,16 @@ async function runAcceptanceSuite(runNumber: number) {
       }
     }
 
-    // 3. Test Vote State & Author Self-Vote Prohibition (422)
-    console.log(`[3/10] Testing vote transitions and author self-vote guard (422)...`);
+    // 3. Test Vote State & Author Self-Vote Allowed
+    console.log(`[3/10] Testing vote transitions including author voting on own confession...`);
     const selfVoteRes = await fetch(`${BASE_URL}/api/confessions/${confessionId}/vote`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: authorCookie },
       body: JSON.stringify({ vote: 1 }),
     });
-    if (selfVoteRes.status !== 422) {
-      throw new Error(`Author self-vote was not rejected with 422 (status: ${selfVoteRes.status})`);
-    }
-
-    // Voter upvotes confession
-    const upvoteRes = await fetch(`${BASE_URL}/api/confessions/${confessionId}/vote`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: voterCookie },
-      body: JSON.stringify({ vote: 1 }),
-    });
-    const upvoteData = await upvoteRes.json();
-    if (!upvoteData.ok || upvoteData.score !== 1) {
-      throw new Error(`Upvote failed: ${JSON.stringify(upvoteData)}`);
+    const selfVoteData = await selfVoteRes.json();
+    if (!selfVoteData.ok || selfVoteData.score !== 1 || selfVoteData.userVote !== 1) {
+      throw new Error(`Author self-vote failed: ${JSON.stringify(selfVoteData)}`);
     }
 
     // 4. Test Top-level Comment & Alias assignment

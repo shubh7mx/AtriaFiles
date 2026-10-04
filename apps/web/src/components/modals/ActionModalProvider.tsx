@@ -2,8 +2,6 @@ import React, { createContext, useContext, useState } from 'react';
 import {
   HeartHandshake,
   Users,
-  Sparkles,
-  AlertCircle,
   Flag,
   Heart,
 } from 'lucide-react';
@@ -14,6 +12,7 @@ import {
   Textarea,
   useToast,
 } from '../ui';
+import { ConfessionModal } from '../confessions/ConfessionModal';
 import { type ReportReason, type SafetyHelplineConfig } from '@atrifiles/shared';
 
 export interface ActionModalContextType {
@@ -35,7 +34,6 @@ export function ActionModalProvider({ children }: { children: React.ReactNode })
   const [isRoomReqOpen, setIsRoomReqOpen] = useState(false);
 
   // Form states
-  const [confessText, setConfessText] = useState('');
   const [collabTitle, setCollabTitle] = useState('');
   const [collabPitch, setCollabPitch] = useState('');
   const [collabTags, setCollabTags] = useState('');
@@ -72,34 +70,6 @@ export function ActionModalProvider({ children }: { children: React.ReactNode })
     setReportNote('');
     setSafetyResources(null);
     setIsReportOpen(true);
-  };
-
-  const handleConfessSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!confessText.trim()) return;
-
-    try {
-      const res = await fetch('/api/confessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ body: confessText.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.danger('Submission Failed', data.error || 'Failed to submit confession.');
-        return;
-      }
-
-      setConfessText('');
-      setIsConfessOpen(false);
-      toast.success(
-        'Confession Submitted',
-        'Your anonymous thought is pending quick moderator review before appearing in feed.',
-      );
-    } catch {
-      toast.danger('Network Error', 'Could not connect to server.');
-    }
   };
 
   const handleCollabSubmit = async (e: React.FormEvent) => {
@@ -259,58 +229,11 @@ export function ActionModalProvider({ children }: { children: React.ReactNode })
         </div>
       </SheetModal>
 
-      {/* 2. Confession Modal */}
-      <SheetModal
+      {/* 2. Confession Modal (Canonical Shared Component) */}
+      <ConfessionModal
         isOpen={isConfessOpen}
         onClose={() => setIsConfessOpen(false)}
-        title="Post Anonymous Confession"
-        description="Strictly anonymous. Never include real names, phone numbers, or social handles."
-      >
-        <form onSubmit={handleConfessSubmit} className="space-y-4">
-          <div className="space-y-1">
-            <Textarea
-              label="Your Confession"
-              rows={4}
-              value={confessText}
-              onChange={(e) => setConfessText(e.target.value)}
-              placeholder="What's happening on campus? Speak freely..."
-              maxLength={1500}
-              required
-            />
-            <div className="flex justify-between text-xs text-[#8E8E9A] font-mono px-1">
-              <span>Quick review before appearing in feed</span>
-              <span>{confessText.length}/1500</span>
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-[#FFD60A]/10 border border-[#FFD60A]/20 text-xs text-[#FFD60A] flex items-start gap-2.5">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              Community Rules: No real names or contact numbers. Confessions are reviewed by mods before appearing in feed.
-            </span>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => setIsConfessOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={!confessText.trim()}
-              leftIcon={<Sparkles className="w-4 h-4" />}
-            >
-              Publish Anonymously
-            </Button>
-          </div>
-        </form>
-      </SheetModal>
+      />
 
       {/* 3. Collab Modal */}
       <SheetModal

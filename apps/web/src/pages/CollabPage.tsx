@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Plus,
   Inbox,
@@ -26,6 +26,8 @@ import {
   useToast,
   SegmentedControl,
   Avatar,
+  ContextMenu,
+  type ContextMenuItem,
 } from '../components/ui';
 import { FormField, ChipInput } from '../components/ui/FormControls';
 import {
@@ -49,6 +51,7 @@ const CAMPUS_BRANCHES = [
 
 export function CollabPage() {
   const toast = useToast();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<'explore' | 'my-projects'>('explore');
@@ -59,6 +62,27 @@ export function CollabPage() {
   const [activeRequestsPostId, setActiveRequestsPostId] = useState<string | null>(null);
   const [activeManagePost, setActiveManagePost] = useState<CollabPostDto | null>(null);
   const [deleteConfirmPost, setDeleteConfirmPost] = useState<CollabPostDto | null>(null);
+  const [contextMenuState, setContextMenuState] = useState<{
+    isOpen: boolean;
+    position: { x: number; y: number };
+    post: CollabPostDto | null;
+  }>({
+    isOpen: false,
+    position: { x: 0, y: 0 },
+    post: null,
+  });
+
+  const handleCardContextMenu = (e: React.MouseEvent, post: CollabPostDto) => {
+    const sel = window.getSelection()?.toString().trim();
+    if (sel && sel.length > 0) return; // Allow natural text copy
+
+    e.preventDefault();
+    setContextMenuState({
+      isOpen: true,
+      position: { x: e.clientX, y: e.clientY },
+      post,
+    });
+  };
 
   // Profile Form State
   const [profileName, setProfileName] = useState('');
@@ -320,6 +344,59 @@ export function CollabPage() {
     },
   });
 
+  const contextMenuItems: ContextMenuItem[] = useMemo(() => {
+    const post = contextMenuState.post;
+    if (!post) return [];
+
+    const items: ContextMenuItem[] = [];
+
+    if (post.isCreator || post.isMember) {
+      items.push({
+        id: 'open-chat',
+        label: 'Open Squad Workspace',
+        icon: MessageSquare,
+        onClick: () => {
+          if (post.threadRoomSlug) {
+            navigate(APP_ROUTES.room(post.threadRoomSlug));
+          }
+        },
+      });
+    }
+
+    if (post.isCreator) {
+      items.push({
+        id: 'manage-squad',
+        label: `Manage Squad (${post.spotsTaken}/${post.spotsTotal})`,
+        icon: Users,
+        onClick: () => setActiveManagePost(post),
+      });
+
+      items.push({
+        id: 'view-requests',
+        label: 'Incoming Join Requests',
+        icon: Inbox,
+        onClick: () => setActiveRequestsPostId(post.id),
+      });
+
+      items.push({
+        id: 'delete-project',
+        label: 'Delete Project Listing',
+        icon: Trash2,
+        danger: true,
+        onClick: () => setDeleteConfirmPost(post),
+      });
+    } else if (!post.isMember && !post.hasRequested && post.spotsLeft > 0) {
+      items.push({
+        id: 'request-join',
+        label: 'Request to Join Squad',
+        icon: Plus,
+        onClick: () => handleStartRequest(post),
+      });
+    }
+
+    return items;
+  }, [contextMenuState.post, navigate]);
+
   const handleStartPost = () => {
     if (!myProfile) {
       setIsProfileModalOpen(true);
@@ -476,7 +553,8 @@ export function CollabPage() {
                   return (
                     <div
                       key={post.id}
-                      className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-white/20 transition-all text-left space-y-4 backdrop-blur-xl shadow-lg"
+                      onContextMenu={(e) => handleCardContextMenu(e, post)}
+                      className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-white/20 transition-all text-left space-y-4 backdrop-blur-xl shadow-lg relative group"
                     >
                       {/* Top Header Line */}
                       <div className="flex items-start justify-between gap-3">
@@ -1030,6 +1108,14 @@ export function CollabPage() {
           </div>
         </div>
       </SheetModal>
+
+      {/* 7. Custom Right-Click Context Menu */}
+      <ContextMenu
+        isOpen={contextMenuState.isOpen}
+        position={contextMenuState.position}
+        onClose={() => setContextMenuState((prev) => ({ ...prev, isOpen: false }))}
+        items={contextMenuItems}
+      />
     </PageTransition>
   );
 }

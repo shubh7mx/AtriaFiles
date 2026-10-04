@@ -32,4 +32,5 @@ export * from './GlowButton';
 export * from './Primitives';
 export * from './Icon';
 export * from './SegmentedControl';
+export * from './ContextMenu';
 export * from './UserTags';

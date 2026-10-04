@@ -387,7 +387,7 @@ export function useRoomSocket({
     [roomSlug, syncMessages],
   );
 
-  // Toggle Reaction with Optimistic Update + WebSocket + Resilient HTTP API
+  // Toggle Reaction with Optimistic Update + Authoritative HTTP Persistence (broadcasts over WS to all clients)
   const toggleReaction = useCallback(
     async (messageId: string, emoji: AllowedEmoji) => {
       // 1. Snapshot previous state for rollback if needed
@@ -414,15 +414,7 @@ export function useRoomSocket({
         onReactionUpdated?.(messageId, nextSummary);
       }
 
-      // 3. Send WebSocket event
-      wsManager.send({
-        type: 'react',
-        messageId,
-        emoji,
-        room: roomSlug,
-      } as any);
-
-      // 4. HTTP Persistence with rollback on error
+      // 3. HTTP Persistence with authoritative server broadcast and rollback on error
       try {
         const res = await fetch(`/api/rooms/messages/${messageId}/reactions`, {
           method: 'POST',
@@ -457,7 +449,7 @@ export function useRoomSocket({
         }
       }
     },
-    [roomSlug, syncMessages, onReactionUpdated],
+    [syncMessages, onReactionUpdated],
   );
 
   return {

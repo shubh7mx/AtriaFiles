@@ -11,6 +11,8 @@ import {
   voicePresence,
   users,
   modActions,
+  rooms,
+  roomMembers,
 } from '../db/schema/index.js';
 import { requireAuth, requireRole, type AppEnv } from '../middlewares/auth.js';
 import { hub } from '../lib/hub.js';
@@ -224,11 +226,50 @@ voiceRouter.post('/channels/:slug/join', requireAuth, async (c) => {
     );
   }
 
-  const [channel] = await db
+  let [channel] = await db
     .select()
     .from(voiceChannels)
     .where(eq(voiceChannels.slug, slug))
     .limit(1);
+
+  if (!channel) {
+    // Check if it's an active room (e.g. collab squad workspace or chat room)
+    const [room] = await db
+      .select()
+      .from(rooms)
+      .where(eq(rooms.slug, slug))
+      .limit(1);
+
+    if (room) {
+      // If private collab_thread or dm, ensure user is a member or admin
+      if (room.type === 'collab_thread' || room.type === 'dm') {
+        const [membership] = await db
+          .select()
+          .from(roomMembers)
+          .where(and(eq(roomMembers.roomId, room.id), eq(roomMembers.userId, currentUser.id)))
+          .limit(1);
+
+        if (!membership && !['mod', 'admin'].includes(currentUser.role)) {
+          return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You are not a member of this squad workspace' } }, 403);
+        }
+      }
+
+      // Auto-insert or resolve voiceChannel for this room
+      const [insertedChannel] = await db
+        .insert(voiceChannels)
+        .values({
+          slug: room.slug,
+          name: `${room.name} Voice`,
+          description: `Private voice channel for ${room.name}`,
+          maxParticipants: 15,
+          isLocked: false,
+        })
+        .onConflictDoNothing()
+        .returning();
+
+      channel = insertedChannel || (await db.select().from(voiceChannels).where(eq(voiceChannels.slug, slug)).limit(1).then(r => r[0]));
+    }
+  }
 
   if (!channel) {
     return c.json(

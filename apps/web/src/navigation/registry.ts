@@ -7,6 +7,7 @@ import {
   Settings,
   LogOut,
   Plus,
+  MessageCircle,
 } from 'lucide-react';
 
 export interface NavItemDef {
@@ -60,6 +61,14 @@ export const PRIMARY_NAV_ITEMS: NavItemDef[] = [
     route: '/collab',
     placement: ['sidebar', 'rail', 'drawer', 'bottomNav'],
     order: 5,
+  },
+  {
+    id: 'messages',
+    label: 'Messages',
+    icon: MessageCircle,
+    route: '/messages',
+    placement: ['sidebar', 'rail', 'drawer', 'bottomNav'],
+    order: 6,
   },
 ];
 
