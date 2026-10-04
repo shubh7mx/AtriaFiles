@@ -195,7 +195,7 @@ collabRouter.get('/posts', async (c) => {
     .where(
       and(
         eq(collabPosts.isTest, user.isTest),
-        sql`(${collabPosts.status} IN ('open', 'full', 'filled') OR ${collabPosts.authorId} = ${user.id} OR ${collabPosts.id} IN (${memberRows.length > 0 ? sql.join(Array.from(memberCollabIds).map(id => sql`${id}`), sql`, `) : sql`'00000000-0000-0000-0000-000000000000'`}))`,
+        sql`(${collabPosts.status} IN ('open', 'full') OR ${collabPosts.authorId} = ${user.id} OR ${collabPosts.id} IN (${memberRows.length > 0 ? sql.join(Array.from(memberCollabIds).map(id => sql`${id}`), sql`, `) : sql`'00000000-0000-0000-0000-000000000000'`}))`,
       ),
     )
     .orderBy(desc(collabPosts.createdAt))
