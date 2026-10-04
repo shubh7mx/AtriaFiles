@@ -36,9 +36,9 @@ if docker image inspect "$LATEST_TAG" >/dev/null 2>&1; then
     docker tag "$LATEST_TAG" "$PREV_TAG"
 fi
 
-# 3. Build API & Web container image
+# 3. Build API & Web container image (with --no-cache to guarantee fresh TS compilation)
 echo "🐳 [Deploy] Building updated production containers..."
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build api
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build --no-cache api
 
 # 4. Extract updated static web assets for Caddy (Clean swap)
 echo "📦 [Deploy] Extracting static web build for Caddy..."
