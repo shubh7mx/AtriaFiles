@@ -835,15 +835,15 @@ export function CollabPage() {
             </FormField>
           </div>
 
-          <FormField label="Spots to Fill" helperText="Total team members excluding you.">
+          <FormField label="Team Size" helperText="Total team members excluding you.">
             <select
               value={postSpots}
               onChange={(e) => setPostSpots(parseInt(e.target.value, 10))}
               className="w-full h-11 px-3.5 rounded-xl bg-white/[0.04] border border-white/10 text-white text-xs font-sans focus:border-[#FF3B47] outline-none"
             >
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              {[2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <option key={n} value={n} className="bg-[#121218] text-white">
-                  {n} member{n > 1 ? 's' : ''} needed
+                  {n} members needed
                 </option>
               ))}
             </select>

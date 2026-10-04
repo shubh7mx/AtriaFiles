@@ -152,11 +152,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   // Initial load auto-scroll: WhatsApp-quality instant positioning without visible jump
   useLayoutEffect(() => {
-    if (messages.length > 0 && !hasSettledInitialScrollRef.current) {
+    if (messages.length > 0) {
       const el = scrollContainerRef.current;
       if (el) {
         el.scrollTop = el.scrollHeight;
-        // Run on next animation frames to catch any rendered elements / images
+        // Schedule multiple RAF passes and a brief timer to guarantee scroll settlement after font/asset layout
+        const timeout = setTimeout(() => {
+          if (el) el.scrollTop = el.scrollHeight;
+        }, 50);
+
         requestAnimationFrame(() => {
           if (el) el.scrollTop = el.scrollHeight;
           requestAnimationFrame(() => {
@@ -164,9 +168,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
             hasSettledInitialScrollRef.current = true;
           });
         });
+
+        return () => clearTimeout(timeout);
       }
     }
-  }, [messages.length]);
+  }, [currentSlug, messages.length === 0]);
 
   // Track messages count changes for smart scrolling
   useEffect(() => {

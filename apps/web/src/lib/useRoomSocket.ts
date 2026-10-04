@@ -125,7 +125,12 @@ export function useRoomSocket({
       // 1. New Message Broadcast
       if (payload.type === 'message') {
         const incoming = payload.message;
-        if (incoming.roomSlug === roomSlug || !incoming.roomSlug) {
+        const matchesRoom =
+          incoming.roomSlug === roomSlug ||
+          incoming.roomId === roomSlug ||
+          !incoming.roomSlug;
+
+        if (matchesRoom) {
           const isMine = user ? incoming.authorHandle === user.handle : false;
           const finalized: OptimisticChatMessage = {
             ...incoming,

@@ -7,9 +7,9 @@ export interface CensoredProps {
 
 /**
  * Accessible name obscuration component.
- * Renders "Atr*a" visually with an accent glowing asterisk and
- * a flickering vertical neon rectangle underneath, like a broken neon sign.
- * Exposes "Atria" cleanly to screen readers and search engines.
+ * Renders "Atr i a" visually where "i" is rendered in matching Space Grotesk font with
+ * a red flickering broken neon sign glow effect, while the static asterisk stays clean,
+ * and the entire word is exposed as "Atria" for accessibility and SEO.
  */
 export const Censored: React.FC<CensoredProps> = ({ censor = true, className = '' }) => {
   if (!censor) {
@@ -21,18 +21,16 @@ export const Censored: React.FC<CensoredProps> = ({ censor = true, className = '
       <span aria-hidden="true">Atr</span>
       <span
         aria-hidden="true"
-        className="relative inline-flex flex-col items-center justify-center mx-[1px]"
+        className="inline-block text-[#FF4455] font-sans font-extrabold select-none animate-[neonFlicker_2.6s_infinite] mx-[0.5px]"
+        style={{
+          textShadow: '0 0 12px rgba(255, 68, 85, 0.9), 0 0 24px rgba(229, 32, 47, 0.6)',
+        }}
       >
-        <span className="text-[#FF4455] drop-shadow-[0_0_14px_rgba(255,68,85,0.8)] font-mono font-bold select-none animate-[neonFlicker_3.5s_infinite]">
-          *
-        </span>
-        {/* Broken Neon Vertical Rectangle Element */}
-        <span
-          className="absolute -bottom-1.5 w-1 h-3 rounded-full bg-[#E5202F] shadow-[0_0_10px_#FF4455] animate-[neonFlicker_2.8s_infinite] opacity-90"
-        />
+        i
       </span>
       <span aria-hidden="true">a</span>
     </span>
   );
 };
+
 

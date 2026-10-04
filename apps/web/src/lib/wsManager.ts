@@ -181,21 +181,32 @@ class WsManager {
     });
 
     let targetRoom: string | null = null;
+    let targetRoomId: string | null = null;
     if (event.type === 'message') {
-      targetRoom = event.message.roomSlug;
+      targetRoom = event.message.roomSlug || null;
+      targetRoomId = event.message.roomId || null;
     } else if (event.type === 'presence' || event.type === 'typing' || event.type === 'reaction') {
       targetRoom = (event as any).room || null;
     }
 
+    const matchedHandlers = new Set<EventHandler>();
+
     if (targetRoom && this.roomSubscriptions.has(targetRoom)) {
-      this.roomSubscriptions.get(targetRoom)!.forEach((handler) => {
+      this.roomSubscriptions.get(targetRoom)!.forEach((h) => matchedHandlers.add(h));
+    }
+    if (targetRoomId && this.roomSubscriptions.has(targetRoomId)) {
+      this.roomSubscriptions.get(targetRoomId)!.forEach((h) => matchedHandlers.add(h));
+    }
+
+    if (matchedHandlers.size > 0) {
+      matchedHandlers.forEach((handler) => {
         try {
           handler(event);
         } catch (err) {
           console.error('[WsManager] Room handler threw:', err);
         }
       });
-    } else if (!targetRoom) {
+    } else if (!targetRoom && !targetRoomId) {
       // Broadcast events without target room to all active room handlers
       this.roomSubscriptions.forEach((handlers) => {
         handlers.forEach((handler) => {
