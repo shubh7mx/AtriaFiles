@@ -23,6 +23,7 @@ import {
 } from '../db/schema/index.js';
 import { requireAuth, type AppEnv } from '../middlewares/auth.js';
 import { hub, moderateText } from '../lib/hub.js';
+import { recordMessageSent, recordReaction } from '../lib/activity-tracker.js';
 import { eq, and, desc, lt, inArray, sql, or, gte } from 'drizzle-orm';
 
 export const roomsRouter = new Hono<AppEnv>();
@@ -571,6 +572,9 @@ roomsRouter.post('/:slug/messages', requireAuth, async (c) => {
     })
     .returning();
 
+  // Increment user activity and messagesSent metric
+  await recordMessageSent(currentUser.id);
+
   // Parse @mentions and enforce limits (max 3 mentions per message, max 20 mentions/hr, max 3/hr per target)
   const mentionMatches = parsed.data.body.match(/@([a-zA-Z0-9_]{3,32})/g);
   if (mentionMatches && mentionMatches.length > 0 && !['confessions', 'brutal'].includes(room.slug)) {
@@ -813,6 +817,9 @@ roomsRouter.post('/messages/:id/reactions', requireAuth, async (c) => {
       targetId: messageId,
       emoji,
     });
+
+    // Record activity and reaction
+    await recordReaction(currentUser.id);
   }
 
   // Get updated reactions summary

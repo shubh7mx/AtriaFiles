@@ -11,6 +11,7 @@ import {
   Clock,
   Eye,
   Download,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   Page,
@@ -509,11 +510,19 @@ export function SettingsPage() {
   return (
     <Page maxWidth="960" className="py-8">
       <Stack gap={24}>
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+        {/* Header with Back Button */}
+        <div className="flex flex-col gap-3 border-b border-white/10 pb-4">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 hover:border-white/20 text-xs font-mono text-[#8E8E9A] hover:text-white transition-all cursor-pointer w-fit"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>BACK</span>
+          </button>
           <div>
             <span className="section-label-accent">TERMINAL CONFIGURATION</span>
-            <h1 className="type-h1 text-white">Settings & Privacy</h1>
+            <h1 className="type-h1 text-white">Settings &amp; Privacy</h1>
           </div>
         </div>
 

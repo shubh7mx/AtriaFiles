@@ -11,6 +11,7 @@ import {
 } from '../db/schema/index.js';
 import { hashSecret } from '../lib/crypto.js';
 import { hub, moderateText, type HubSubscriber } from '../lib/hub.js';
+import { recordMessageSent, recordReaction } from '../lib/activity-tracker.js';
 import {
   wsClientEventSchema,
   type WsServerEvent,
@@ -254,6 +255,7 @@ export function setupWebSocketServer(server: any) {
               targetId: event.messageId,
               emoji: event.emoji,
             });
+            await recordReaction(user.id);
           }
 
           // Compute updated reactions summary for message
@@ -363,6 +365,9 @@ export function setupWebSocketServer(server: any) {
             messageId: createdMsg!.id.toString(),
             status: 'ok',
           });
+
+          // Increment author messagesSent and activity metrics
+          await recordMessageSent(user.id);
 
           // Look up reply-to preview if valid parent exists
           let replyPreview: { id: string; authorHandle: string; body: string } | null = null;
