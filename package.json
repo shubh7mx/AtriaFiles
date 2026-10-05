@@ -48,6 +48,7 @@
     "accept:confessions": "tsx scripts/accept-confessions.ts",
     "accept:confessions-v2": "tsx scripts/accept-confessions-v2.ts",
     "accept:collab": "tsx scripts/accept-collab.ts",
+    "accept:share": "vitest run apps/api/src/routes/share-card.test.ts",
     "verify:all": "tsx scripts/verify-all.ts",
     "scope": "tsx scripts/check-scope.ts",
     "qa:visual": "playwright test scripts/visual-regression.test.ts",

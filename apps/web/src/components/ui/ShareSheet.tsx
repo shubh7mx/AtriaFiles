@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Download, Copy, Share2, Check } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Download, Copy, Share2, Check, RefreshCw } from 'lucide-react';
 import {
   SheetModal,
   Button,
@@ -15,139 +15,163 @@ export interface ShareSheetProps {
   title?: string;
 }
 
-export function ShareSheet({ isOpen, onClose, type, id, title = 'Share Operative Dossier' }: ShareSheetProps) {
+export function ShareSheet({ isOpen, onClose, type, id, title }: ShareSheetProps) {
   const toast = useToast();
-  const [template, setTemplate] = useState<'redacted' | 'dossier' | 'minimal'>('dossier');
+  const [template, setTemplate] = useState<'dark' | 'redacted' | 'minimal'>('dark');
   const [size, setSize] = useState<'4:5' | '1:1' | '9:16'>('4:5');
-  const [showCounts] = useState(true);
+  const [showCounts, setShowCounts] = useState(false);
+  const [tagSharer, setTagSharer] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(false);
+
+  const resolvedTitle = title || (type === 'confession' ? 'Share confession' : 'Share your card');
 
   const previewUrl =
     type === 'confession'
-      ? `/api/confessions/${id}/share.png?template=${template}&size=${size}&counts=${showCounts}`
+      ? `/api/confessions/${id}/share.png?template=${template}&size=${size}&counts=${showCounts}&tagSharer=${tagSharer}`
       : `/api/me/stat-card.png?template=${template}&size=${size}`;
 
+  useEffect(() => {
+    setImageError(false);
+    setImageLoaded(false);
+  }, [previewUrl]);
+
   /**
-   * Fetches the SVG/PNG card from the server, renders to an offscreen HTML5 canvas,
-   * and exports a crisp high-DPI PNG blob.
+   * Fetches the authoritative rendered PNG directly from the server.
    */
-  const renderPngBlob = async (): Promise<Blob> => {
+  const fetchPngBlob = async (): Promise<Blob> => {
     const res = await fetch(previewUrl);
-    const svgText = await res.text();
-
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-
-      // Dimensions based on aspect ratio
-      const width = 1080;
-      const height = size === '1:1' ? 1080 : size === '9:16' ? 1920 : 1350;
-
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Canvas context unavailable'));
-
-        ctx.fillStyle = '#07070A';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-
-        canvas.toBlob((blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error('Canvas toBlob failed'));
-        }, 'image/png', 1.0);
-      };
-
-      img.onerror = () => reject(new Error('Image failed to load'));
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
-    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to render share card');
+    }
+    return await res.blob();
   };
 
+  /**
+   * Direct high-resolution file download.
+   */
   const handleDownload = async () => {
-    setIsRendering(true);
     try {
-      const blob = await renderPngBlob();
+      setIsRendering(true);
+      const blob = await fetchPngBlob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `atria_${type}_dossier_${Date.now()}.png`;
+      a.download = type === 'confession' ? `AtriaFiles-Confession-${id || 'post'}.png` : 'AtriaFiles-Member-Card.png';
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      toast.success('PNG Downloaded', 'Operative Dossier saved as PNG image.');
-    } catch {
-      toast.danger('Download Failed', 'Could not render PNG card.');
+      toast.success('Download Complete', 'Saved high-resolution PNG image.');
+    } catch (err: any) {
+      toast.danger('Download Failed', err.message || 'Could not download card.');
     } finally {
       setIsRendering(false);
     }
   };
 
+  /**
+   * Copy real PNG blob directly to clipboard with HTML5 Canvas fallback.
+   */
   const handleCopyImage = async () => {
-    setIsRendering(true);
     try {
-      const blob = await renderPngBlob();
-      if (navigator.clipboard && (window as any).ClipboardItem) {
+      setIsRendering(true);
+      const blob = await fetchPngBlob();
+
+      if (navigator.clipboard && 'write' in navigator.clipboard && typeof ClipboardItem !== 'undefined') {
         await navigator.clipboard.write([
-          new (window as any).ClipboardItem({ 'image/png': blob }),
+          new ClipboardItem({
+            'image/png': blob,
+          }),
         ]);
         setIsCopied(true);
-        setTimeout(() => setIsCopied(false), 2000);
-        toast.success('PNG Copied', 'Dossier PNG copied to clipboard.');
+        setTimeout(() => setIsCopied(false), 3000);
+        toast.success('Copied to Clipboard', 'Ready to paste into Instagram, WhatsApp or Discord.');
       } else {
+        // Fallback to download
         await handleDownload();
       }
-    } catch {
+    } catch (_err) {
+      // Fallback
       await handleDownload();
     } finally {
       setIsRendering(false);
     }
   };
 
+  /**
+   * Native Mobile Web Share API
+   */
   const handleNativeShare = async () => {
-    setIsRendering(true);
     try {
-      const blob = await renderPngBlob();
-      const file = new File([blob], `atria_${type}_dossier.png`, { type: 'image/png' });
+      setIsRendering(true);
+      const blob = await fetchPngBlob();
+      const file = new File(
+        [blob],
+        type === 'confession' ? `AtriaFiles-Confession-${id || 'post'}.png` : 'AtriaFiles-Card.png',
+        { type: 'image/png' },
+      );
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
-          title: 'AtriaFiles Operative Dossier',
-          text: 'Verified encrypted dossier from AtriaFiles.',
+          title: 'AtriaFiles Campus Share',
           files: [file],
         });
-      } else if (navigator.share) {
-        await navigator.share({
-          title: 'AtriaFiles Operative Dossier',
-          text: 'Verified encrypted dossier from AtriaFiles.',
-          url: window.location.origin,
-        });
       } else {
-        await handleDownload();
+        await handleCopyImage();
       }
-    } catch {
-      // User cancelled
+    } catch (err: any) {
+      if (err.name !== 'AbortError') {
+        toast.danger('Share Failed', err.message || 'Could not share image');
+      }
     } finally {
       setIsRendering(false);
     }
   };
 
   return (
-    <SheetModal isOpen={isOpen} onClose={onClose} title={title}>
-      <div className="p-4 sm:p-6 flex flex-col gap-6 max-w-xl mx-auto font-sans">
-        {/* Safety disclaimer */}
-        <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs font-mono text-[#8E8E9A]">
-          Once you share a PNG card, anyone can see it. It contains only your pseudonym handle and verified metrics.
+    <SheetModal isOpen={isOpen} onClose={onClose} title={resolvedTitle}>
+      <div className="p-4 sm:p-6 flex flex-col gap-5 max-w-xl mx-auto font-sans select-none text-left">
+        {/* Safety disclaimer note */}
+        <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs font-sans text-[#8E8E9A] leading-relaxed">
+          Once you share an image, anyone can see it. Make sure it doesn&apos;t identify anyone.
         </div>
 
-        {/* Live Card Preview Box */}
-        <div className="w-full flex items-center justify-center p-4 rounded-2xl bg-black/60 border border-white/10 overflow-hidden min-h-[260px]">
-          <img
-            src={previewUrl}
-            alt="Card Preview"
-            className="max-h-[320px] w-auto rounded-xl object-contain shadow-2xl"
-          />
+        {/* Authoritative Live PNG Preview Box */}
+        <div className="w-full flex flex-col items-center justify-center p-3 rounded-2xl bg-black/60 border border-white/10 overflow-hidden min-h-[300px] relative">
+          {!imageLoaded && !imageError && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs font-mono text-[#8E8E9A]">
+              <span className="w-2 h-2 rounded-full bg-[#E5202F] animate-pulse" />
+              <span>Rendering export preview...</span>
+            </div>
+          )}
+
+          {imageError ? (
+            <div className="flex flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#FF5A66]">
+              <span>Preview unavailable</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                onClick={() => setImageError(false)}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <img
+              src={previewUrl}
+              alt="Card Preview"
+              onLoad={() => setImageLoaded(true)}
+              onError={() => setImageError(true)}
+              className={`max-h-[360px] w-auto rounded-xl object-contain shadow-2xl transition-opacity duration-200 ${
+                imageLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
         </div>
 
         {/* Controls: Template & Aspect Ratio */}
@@ -155,7 +179,7 @@ export function ShareSheet({ isOpen, onClose, type, id, title = 'Share Operative
           <div className="space-y-1.5">
             <Label variant="section">CARD TEMPLATE</Label>
             <div className="grid grid-cols-3 gap-1.5 bg-white/[0.03] p-1 rounded-xl border border-white/10">
-              {(['dossier', 'redacted', 'minimal'] as const).map((t) => (
+              {(['dark', 'redacted', 'minimal'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -189,8 +213,33 @@ export function ShareSheet({ isOpen, onClose, type, id, title = 'Share Operative
           </div>
         </div>
 
+        {/* Optional Toggles for Confessions */}
+        {type === 'confession' && (
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-1 text-xs text-[#ECECF1]">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showCounts}
+                onChange={(e) => setShowCounts(e.target.checked)}
+                className="rounded bg-white/10 border-white/20 text-[#E5202F]"
+              />
+              <span>Show upvotes and comments</span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={tagSharer}
+                onChange={(e) => setTagSharer(e.target.checked)}
+                className="rounded bg-white/10 border-white/20 text-[#E5202F]"
+              />
+              <span>Tag as shared by you</span>
+            </label>
+          </div>
+        )}
+
         {/* Action Buttons: Save PNG, Copy Image, Share */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 pt-2 border-t border-white/10">
+        <div className="flex flex-col sm:flex-row items-center gap-3 pt-3 border-t border-white/10">
           <Button
             variant="primary"
             size="md"

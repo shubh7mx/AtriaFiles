@@ -17,4 +17,5 @@ export * from './stages.js';
 export * from './pairs.js';
 export * from './flags.js';
 export * from './routes.js';
+export * from './brand/logo.js';
 export * from './api-contract.js';

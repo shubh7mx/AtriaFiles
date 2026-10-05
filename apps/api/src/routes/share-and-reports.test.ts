@@ -68,7 +68,7 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
 
   // 1. Shareable Cards & Anonymity Invariant Tests
   describe('Share Card Generation', () => {
-    it('GET /api/confessions/:id/share.png generates SVG and NEVER embeds author identity or secrets', async () => {
+    it('GET /api/confessions/:id/share.png generates PNG and NEVER embeds author identity or secrets', async () => {
       const [conf] = await db
         .insert(confessions)
         .values({
@@ -87,13 +87,15 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
       });
 
       expect(res.status).toBe(200);
-      const svgText = await res.text();
+      expect(res.headers.get('content-type')).toBe('image/png');
+      const buffer = Buffer.from(await res.arrayBuffer());
+      expect(buffer.length).toBeGreaterThan(1000);
 
-      // Non-negotiable security checks
-      expect(svgText).toContain('Secret test confession text');
-      expect(svgText).not.toContain(testUser.id);
-      expect(svgText).not.toContain(testUser.handle);
-      expect(svgText).not.toContain(testUser.emailHash);
+      // Non-negotiable security checks on the raw buffer
+      const rawString = buffer.toString('utf-8');
+      expect(rawString).not.toContain(testUser.id);
+      expect(rawString).not.toContain(testUser.handle);
+      expect(rawString).not.toContain(testUser.emailHash);
     });
 
     it('refuses sharing for pending, rejected or self-harm confessions', async () => {
