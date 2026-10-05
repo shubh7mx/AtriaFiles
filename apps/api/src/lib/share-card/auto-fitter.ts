@@ -10,7 +10,27 @@ let measuredFont: opentype.Font | null = null;
 
 function getMeasuredFont(): opentype.Font {
   if (measuredFont) return measuredFont;
-  const fontPath = path.resolve(__dirname, '../../assets/fonts/SpaceGrotesk-Bold.woff');
+  const possiblePaths = [
+    path.resolve(__dirname, '../../assets/fonts/SpaceGrotesk-Bold.woff'),
+    path.resolve(__dirname, '../assets/fonts/SpaceGrotesk-Bold.woff'),
+    path.resolve(process.cwd(), 'apps/api/dist/assets/fonts/SpaceGrotesk-Bold.woff'),
+    path.resolve(process.cwd(), 'apps/api/src/assets/fonts/SpaceGrotesk-Bold.woff'),
+    path.resolve(process.cwd(), 'dist/assets/fonts/SpaceGrotesk-Bold.woff'),
+    path.resolve(process.cwd(), 'src/assets/fonts/SpaceGrotesk-Bold.woff'),
+  ];
+
+  let fontPath = '';
+  for (const p of possiblePaths) {
+    if (fs.existsSync(p)) {
+      fontPath = p;
+      break;
+    }
+  }
+
+  if (!fontPath) {
+    throw new Error('CRITICAL: SpaceGrotesk-Bold.woff missing from font paths');
+  }
+
   const buffer = fs.readFileSync(fontPath);
   measuredFont = opentype.parse(buffer.buffer);
   return measuredFont;

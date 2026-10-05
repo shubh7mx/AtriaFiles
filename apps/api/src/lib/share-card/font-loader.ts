@@ -12,7 +12,26 @@ let fontsLoaded: SatoriOptions['fonts'] | null = null;
 export function getLoadedFonts(): SatoriOptions['fonts'] {
   if (fontsLoaded) return fontsLoaded;
 
-  const fontsDir = path.resolve(__dirname, '../../assets/fonts');
+  const possibleDirs = [
+    path.resolve(__dirname, '../../assets/fonts'),
+    path.resolve(__dirname, '../assets/fonts'),
+    path.resolve(process.cwd(), 'apps/api/dist/assets/fonts'),
+    path.resolve(process.cwd(), 'apps/api/src/assets/fonts'),
+    path.resolve(process.cwd(), 'dist/assets/fonts'),
+    path.resolve(process.cwd(), 'src/assets/fonts'),
+  ];
+
+  let fontsDir = '';
+  for (const d of possibleDirs) {
+    if (fs.existsSync(path.join(d, 'SpaceGrotesk-Bold.woff'))) {
+      fontsDir = d;
+      break;
+    }
+  }
+
+  if (!fontsDir) {
+    throw new Error('CRITICAL: Bundled font directory missing');
+  }
 
   const loadFont = (file: string) => {
     const fullPath = path.join(fontsDir, file);
