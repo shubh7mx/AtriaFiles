@@ -139,4 +139,4 @@ npm run dev
 2. **API Health through Vite Proxy**: On the home page, the "API Health via Vite Proxy" card shows green `ONLINE` with `{ "ok": true, "time": "..." }`.
 3. **Direct API Health**: Open [http://localhost:3000/api/health](http://localhost:3000/api/health) → returns JSON `{ "ok": true, "time": "<iso-timestamp>" }`.
 4. **Mailpit UI**: Open [http://localhost:8025](http://localhost:8025) → Mailpit interface loads ready to capture OTP emails.
-5. **Typecheck & Lint**: `npm run typecheck` and `npm run lint` both exit cleanly with 0 errors.
+5. **Typecheck & Lint**: `npm run typecheck` and `npm run lint` both exit cleanly with 0 errors
