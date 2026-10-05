@@ -76,6 +76,9 @@ usersRouter.get('/:handle', requireAuth, async (c) => {
     .limit(1);
 
   const isSelf = currentUser.id === targetUser.id;
+  const isViewerModOrAdmin = ['admin', 'mod'].includes(currentUser.role);
+  // Hide admin/mod role badge from regular members viewing another user's profile
+  const effectiveRole = isSelf || isViewerModOrAdmin ? targetUser.role : 'member';
   const isHiddenMode = privacy?.profileVisibility === 'hidden' && !isSelf;
 
   // Fetch target user's stats
@@ -129,7 +132,7 @@ usersRouter.get('/:handle', requireAuth, async (c) => {
   const profile: PublicProfileDTO = {
     handle: targetUser.handle,
     avatarConfig: (targetUser.avatarConfig as PublicProfileDTO['avatarConfig']) || null,
-    role: targetUser.role,
+    role: effectiveRole,
     tierTitle,
     karma: isSelf || (!isHiddenMode && (privacy?.showKarma ?? true)) ? currentKarma : null,
     joinedMonthYear: formatMonthYear(targetUser.createdAt),

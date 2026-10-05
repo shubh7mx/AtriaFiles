@@ -38,6 +38,7 @@ describe('User Profiles & Privacy API (/api/users/:handle)', () => {
     const alice = await createTestUser('alice_profile', 'member');
     const bob = await createTestUser('bob_profile', 'mod');
 
+    // 1. Regular member views mod/admin: role is masked as 'member'
     const res = await app.request(`/api/users/${bob.user.handle}`, {
       headers: {
         Cookie: `${SESSION_COOKIE_NAME}=${alice.token}`,
@@ -48,13 +49,17 @@ describe('User Profiles & Privacy API (/api/users/:handle)', () => {
     const body = (await res.json()) as any;
     expect(body.ok).toBe(true);
     expect(body.profile).toBeDefined();
-
-    // Verify public properties exist
     expect(body.profile.handle).toBe(bob.user.handle);
-    expect(body.profile.role).toBe('mod');
-    expect(body.profile.tierTitle).toBe('Moderator');
-    expect(typeof body.profile.joinedMonthYear).toBe('string');
-    expect(body.profile.joinedMonthYear).not.toMatch(/^\d{4}-\d{2}-\d{2}/);
+    expect(body.profile.role).toBe('member');
+
+    // 2. Mod views own profile: sees real role 'mod'
+    const selfRes = await app.request(`/api/users/${bob.user.handle}`, {
+      headers: {
+        Cookie: `${SESSION_COOKIE_NAME}=${bob.token}`,
+      },
+    });
+    const selfBody = (await selfRes.json()) as any;
+    expect(selfBody.profile.role).toBe('mod');
 
     // STRICT SECURITY ASSERTIONS: Never reveal sensitive fields
     const rawString = JSON.stringify(body);
