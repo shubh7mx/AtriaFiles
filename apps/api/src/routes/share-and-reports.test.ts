@@ -98,21 +98,20 @@ describe('Shareable Cards, Unified Reports, Strikes & Mod System', () => {
       expect(rawString).not.toContain(testUser.emailHash);
     });
 
-    it('refuses sharing for pending, rejected or self-harm confessions', async () => {
-      const [harmConf] = await db
+    it('refuses sharing for unapproved or pending confessions', async () => {
+      const [pendingConf] = await db
         .insert(confessions)
         .values({
           authorId: testUser.id,
-          body: 'Self harm flagged confession.',
-          status: 'approved',
+          body: 'Pending unapproved confession.',
+          status: 'pending',
           isShareable: true,
-          isSelfHarm: true,
         })
         .returning();
 
-      expect(harmConf).toBeDefined();
+      expect(pendingConf).toBeDefined();
 
-      const res = await app.request(`/api/confessions/${harmConf!.id}/share.png`, {
+      const res = await app.request(`/api/confessions/${pendingConf!.id}/share.png`, {
         method: 'GET',
         headers: { Cookie: testUserCookie },
       });

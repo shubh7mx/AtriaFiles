@@ -409,7 +409,7 @@ export async function sendDmRequestEmail(
     `@${fromHandle} sent you a private pair request on AtriaFiles:`,
     `   ${snippet}`,
     '',
-    'Open https://beta.atriafiles.social/messages to accept or dismiss.',
+    `Open ${env.SITE_URL}/messages to accept or dismiss.`,
     '',
     '-- AtriaFiles',
   ].join('\n');
@@ -426,7 +426,7 @@ export async function sendDmRequestEmail(
         : ''
     }
     <div style="text-align: center; margin: 24px 0 12px 0;">
-      <a href="https://beta.atriafiles.social/messages" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+      <a href="${env.SITE_URL}/messages" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
         View &amp; Reply in Messages
       </a>
     </div>
@@ -460,7 +460,7 @@ export async function sendDmAcceptedEmail(
     '',
     `@${pairedHandle} accepted your pair request. Your private 1-on-1 thread is now open.`,
     '',
-    'Open https://beta.atriafiles.social/messages to start chatting.',
+    `Open ${env.SITE_URL}/messages to start chatting.`,
     '',
     '-- AtriaFiles',
   ].join('\n');
@@ -470,7 +470,7 @@ export async function sendDmAcceptedEmail(
       Great news! <strong>@${pairedHandle}</strong> accepted your pair request. Your mutual 1-on-1 conversation thread is now unlocked.
     </p>
     <div style="text-align: center; margin: 24px 0 12px 0;">
-      <a href="https://beta.atriafiles.social/messages" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+      <a href="${env.SITE_URL}/messages" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
         Open Conversation
       </a>
     </div>
@@ -507,7 +507,7 @@ export async function sendConfessionPopularEmail(
     `Your confession has gathered ${score} upvotes and ${commentCount} comments:`,
     `   "${snippet}"`,
     '',
-    'Check out the campus reactions: https://beta.atriafiles.social/confessions',
+    `Check out the campus reactions: ${env.SITE_URL}/confessions`,
     '',
     '-- AtriaFiles',
   ].join('\n');
@@ -520,7 +520,7 @@ export async function sendConfessionPopularEmail(
       &ldquo;${snippet}&rdquo;
     </div>
     <div style="text-align: center; margin: 24px 0 12px 0;">
-      <a href="https://beta.atriafiles.social/confessions" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+      <a href="${env.SITE_URL}/confessions" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
         View Discussion Feed
       </a>
     </div>
@@ -556,7 +556,7 @@ export async function sendCollabRequestEmail(
     '',
     `@${applicantHandle} applied for role: ${roleName}`,
     '',
-    'Review your squad requests: https://beta.atriafiles.social/collab',
+    `Review your squad requests: ${env.SITE_URL}/collab`,
     '',
     '-- AtriaFiles',
   ].join('\n');
@@ -566,7 +566,7 @@ export async function sendCollabRequestEmail(
       <strong>@${applicantHandle}</strong> has applied to join your project squad for <strong>${projectTitle}</strong> (Role: <em>${roleName}</em>).
     </p>
     <div style="text-align: center; margin: 24px 0 12px 0;">
-      <a href="https://beta.atriafiles.social/collab" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+      <a href="${env.SITE_URL}/collab" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
         Review Squad Application
       </a>
     </div>
@@ -602,7 +602,7 @@ export async function sendCollabAcceptedEmail(
     `Your request to join "${projectTitle}" as ${roleName} has been accepted!`,
     'Your squad workspace and voice channel are now unlocked.',
     '',
-    'Open your squad workspace: https://beta.atriafiles.social/collab',
+    `Open your squad workspace: ${env.SITE_URL}/collab`,
     '',
     '-- AtriaFiles',
   ].join('\n');
@@ -615,7 +615,7 @@ export async function sendCollabAcceptedEmail(
       Your squad chat workspace and private voice room are now ready for collaboration.
     </p>
     <div style="text-align: center; margin: 24px 0 12px 0;">
-      <a href="https://beta.atriafiles.social/collab" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
+      <a href="${env.SITE_URL}/collab" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-size: 13px; display: inline-block;">
         Open Squad Workspace
       </a>
     </div>
@@ -650,7 +650,7 @@ export async function sendFirstYearWelcomeEmail(
     `Your first-year student verification for ${branch} has been approved by campus admins.`,
     'Your email address is now whitelisted for instant single-use OTP login.',
     '',
-    'Log in to your student enclave: https://beta.atriafiles.social/login',
+    `Log in to your student enclave: ${env.SITE_URL}/login`,
     '',
     '-- AtriaFiles',
     'Independent student project. Not affiliated with any institution.',
@@ -667,7 +667,7 @@ export async function sendFirstYearWelcomeEmail(
       Your personal email is now unlocked. Use it to sign in anytime and receive your anonymous pseudonym handle.
     </p>
     <div style="text-align: center; margin: 24px 0 12px 0;">
-      <a href="https://beta.atriafiles.social/login" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 28px; border-radius: 10px; font-size: 14px; display: inline-block; box-shadow: 0 0 16px rgba(229, 32, 47, 0.5);">
+      <a href="${env.SITE_URL}/login" style="background-color: #E5202F; color: #FFFFFF; font-weight: bold; text-decoration: none; padding: 12px 28px; border-radius: 10px; font-size: 14px; display: inline-block; box-shadow: 0 0 16px rgba(229, 32, 47, 0.5);">
         Enter AtriaFiles →
       </a>
     </div>

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { eq, and } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../db/connection.js';
-import { confessions, userStats, reports } from '../db/schema/tables.js';
+import { confessions, userStats } from '../db/schema/tables.js';
 import { requireAuth } from '../middlewares/auth.js';
 import { calculateTier } from '../lib/karma-engine.js';
 import { generateConfessionCardPng } from '../lib/share-card/confession-card.js';
@@ -58,28 +58,18 @@ shareRouter.get('/confessions/:id/share.png', requireAuth, async (c) => {
     return c.json({ ok: false, error: 'Confession not found' }, 404);
   }
 
-  // 2. Eligibility Guards: Must be approved, not named (no targetName), not flagged self-harm, not reported
+  // 2. Eligibility Guards: Must be approved (sharing is allowed for all categories and named confessions)
   if (confession.status !== 'approved') {
     return c.json({ ok: false, error: 'Only approved confessions can be shared.' }, 403);
   }
 
+  // Compute forLabel if named
+  let forLabel: string | undefined;
   if (confession.targetName) {
-    return c.json({ ok: false, error: 'Confessions naming individuals cannot be shared.' }, 403);
-  }
-
-  if (confession.isSelfHarm) {
-    return c.json({ ok: false, error: 'Sensitive content cannot be exported.' }, 403);
-  }
-
-  // Check open reports / takedown requests
-  const [openReport] = await db
-    .select()
-    .from(reports)
-    .where(and(eq(reports.targetType, 'confession'), eq(reports.targetId, confessionId), eq(reports.status, 'open')))
-    .limit(1);
-
-  if (openReport) {
-    return c.json({ ok: false, error: 'This confession has a pending report and cannot be shared.' }, 403);
+    const parts = [confession.targetName];
+    if (confession.targetBranch) parts.push(confession.targetBranch);
+    if (confession.targetSection) parts.push(`Sec ${confession.targetSection}`);
+    forLabel = `For: ${parts.join(' · ')}`;
   }
 
   // 3. Optional tag sharer (Disabled if sharer is the author to protect anonymity)
@@ -107,6 +97,7 @@ shareRouter.get('/confessions/:id/share.png', requireAuth, async (c) => {
       sequentialId: Number(confession.sequentialId),
       body: confession.body,
       category: confession.category,
+      forLabel,
       template,
       size,
       showCounts,

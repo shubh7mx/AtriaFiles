@@ -10,6 +10,7 @@ export interface ConfessionShareCardOptions {
   sequentialId: number;
   body: string;
   category: string;
+  forLabel?: string | undefined;
   template?: 'dark' | 'redacted' | 'minimal' | undefined;
   size?: '4:5' | '1:1' | '9:16' | undefined;
   showCounts?: boolean | undefined;
@@ -184,7 +185,9 @@ export async function generateConfessionCardPng(
                                 fontFamily: 'JetBrains Mono',
                                 color: '#8E8E9A',
                               },
-                              children: `Confession #${seqFormatted}`,
+                              children: options.forLabel
+                                ? `Confession #${seqFormatted} · ${options.forLabel}`
+                                : `Confession #${seqFormatted}`,
                             },
                           },
                         ],
