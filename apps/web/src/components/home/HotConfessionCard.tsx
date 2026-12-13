@@ -146,19 +146,19 @@ export const HotConfessionCard: React.FC<HotConfessionCardProps> = ({
         </p>
 
         {/* Footer Actions Row */}
-        <div className="flex items-center justify-between pt-3.5 border-t border-white/10 select-none">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-3.5 border-t border-white/10 select-none">
+          <div className="flex items-center gap-3 min-w-0">
             {/* Comment Count / Join Conversation button */}
-            <span className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/15 text-xs font-sans text-white transition-colors">
-              <MessageSquare className="w-4 h-4 text-[#FF5A66]" />
+            <span className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/15 text-xs font-sans text-white transition-colors whitespace-nowrap">
+              <MessageSquare className="w-4 h-4 text-[#FF5A66] shrink-0" />
               <span className="font-semibold">
                 {confession.commentCount} {confession.commentCount === 1 ? 'comment' : 'comments'}
               </span>
-              <span className="text-[#8E8E9A] font-mono ml-1">· Join Discussion →</span>
+              <span className="hidden md:inline text-[#8E8E9A] font-mono ml-1">· Join Discussion →</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FF5A66] group-hover:text-white transition-colors">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FF5A66] group-hover:text-white transition-colors whitespace-nowrap shrink-0">
             <span>Read full confession</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </div>

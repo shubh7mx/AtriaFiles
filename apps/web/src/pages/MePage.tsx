@@ -225,13 +225,13 @@ export function MePage() {
           <Card elevation={1} className="p-6">
             <Stack gap={16}>
               <Cluster justify="between" align="center">
-                <div>
+                <div className="flex flex-col gap-1.5 min-w-0">
                   <Label variant="section">UNLOCKED OPERATIVE BADGES</Label>
                   <Text variant="caption" muted>
                     Earn badges through network participation, collaborative builds, and streaks.
                   </Text>
                 </div>
-                <Award className="w-5 h-5 text-[#E5202F]" />
+                <Award className="w-5 h-5 text-[#E5202F] shrink-0" />
               </Cluster>
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2">

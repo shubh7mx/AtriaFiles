@@ -22,6 +22,7 @@
     "lint": "eslint . && tsx scripts/lint-design.ts",
     "lint:fix": "eslint . --fix",
     "qa:layout": "tsx scripts/qa-layout.ts",
+    "readme:shots": "tsx scripts/readme-shots.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d",

@@ -32,7 +32,10 @@ export function PrivacyCenterPage() {
 
   return (
     <PageTransition>
-      <Page maxWidth="960" className="relative z-10 text-left font-sans py-8">
+      <Page
+        maxWidth="960"
+        className="relative z-10 text-left font-sans py-10 w-full max-w-[1120px] px-4 md:px-6 lg:px-8"
+      >
         <Stack gap={32}>
           {/* Back button and page header */}
           <div className="flex flex-col gap-4">

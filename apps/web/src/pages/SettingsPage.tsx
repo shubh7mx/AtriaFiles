@@ -200,7 +200,7 @@ export function SettingsPage() {
             {/* Handle Reroll Section */}
             <Card elevation={1}>
               <Stack gap={16}>
-                <div>
+                <div className="flex flex-col gap-1">
                   <Text variant="ui" weight="semibold" className="text-white">
                     Pseudonym Handle
                   </Text>
